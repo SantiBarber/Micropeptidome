@@ -7,6 +7,11 @@ built from, so it can be caught before any alignment starts.
 """
 
 STAR_INDEX_MARKER = f"{STAR_INDEX_DIR}/SA"
+# The validation below must not claim a file the prebuilt index already has:
+# Snakemake would see the output present and skip the rule on precisely the
+# runs it exists to guard. It writes its own sentinel inside this run's
+# reference directory instead, and star_align waits on that.
+STAR_INDEX_OK = f"{REF_DIR}/star_index.validated"
 STAR_REQUIRED_INDEX_FILES = [
     "Genome",
     "SA",
@@ -25,7 +30,14 @@ if USE_PREBUILT_STAR_INDEX:
 
     rule validate_prebuilt_star_index:
         output:
-            sa=STAR_INDEX_MARKER,
+            ok=STAR_INDEX_OK,
+        params:
+            # In rerun triggers, so pointing the config at a different index,
+            # genome or annotation re-runs the check instead of trusting a
+            # sentinel left by an earlier, differently configured run.
+            index_dir=STAR_INDEX_DIR,
+            genome=config["genome_fa"],
+            gtf=config["genome_gtf"],
         run:
             missing = [
                 name
@@ -97,6 +109,17 @@ if USE_PREBUILT_STAR_INDEX:
                 f"(genome format version {version}); reference files match config."
             )
 
+            ok = Path(output.ok)
+            ok.parent.mkdir(parents=True, exist_ok=True)
+            ok.write_text(
+                f"index_dir\t{STAR_INDEX_DIR}\n"
+                f"versionGenome\t{version}\n"
+                f"genomeFastaFiles\t{index_fasta.strip()}\n"
+                f"sjdbGTFfile\t{index_gtf}\n"
+            )
+
+    STAR_ALIGN_INDEX = STAR_INDEX_OK
+
 else:
 
     rule star_genome_index:
@@ -134,12 +157,14 @@ else:
             test -s "{output.sa}"
             """
 
+    STAR_ALIGN_INDEX = STAR_INDEX_MARKER
+
 
 rule star_align:
     input:
         r1=trimmed_r1_in,
         r2=trimmed_r2_in,
-        index=STAR_INDEX_MARKER,
+        index=STAR_ALIGN_INDEX,
     output:
         bam=star_bam(),
         bai=star_bai(),

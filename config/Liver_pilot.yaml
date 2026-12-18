@@ -1,0 +1,38 @@
+# Liver pilot: 10 samples (5 Control, 5 NonControl) chosen near the median
+# sequencing depth of their group. Purpose is to exercise the whole workflow
+# end to end -- fastp, STAR, StringTie, the expression filter, TD2,
+# classification, the evidence layers and featureCounts -- in hours rather
+# than days, before committing the full 91-sample cohort.
+#
+#   snakemake --configfile config/Liver_pilot.yaml ...
+#
+# Values not set here come from config.yaml.
+
+cohort: "Liver_pilot"
+units_csv: "/storage/scratch01/groups/md/microproteins/Microproteins_pipeline/Liver_RibSeq/units_liver_pilot.csv"
+outdir: "/storage/scratch01/groups/md/microproteins/Microproteins_pipeline/Liver_RibSeq"
+
+# Patient data, kept outside the repository. Joined into the DESeq2 inputs so
+# the pilot also checks that the metadata merge works on real sample names.
+sample_metadata_csv: "/storage/scratch01/groups/md/microproteins/Microproteins_pipeline/Liver_RibSeq/SampleMetadata.csv"
+metadata_sample_column: "sample_id"
+
+# Reuse the index already built from the configured genome and annotation;
+# validate_prebuilt_star_index checks that it really was.
+star_index_dir: "/storage/scratch01/groups/md/microproteins/Microproteins_pipeline/Liver/star_index"
+use_prebuilt_star_index: true
+
+# TIS Transformer is the slowest evidence layer and the one least likely to
+# fail for a reason specific to this cohort. Leave it off for the pilot; turn
+# it on for the full run, where tier 2 depends on it.
+run_tis_transformer: false
+
+# Nothing downstream consumes Salmon. Off here as in the full run.
+quantify_transcripts: false
+
+# 10 samples: min_tx_samples 0 resolves to 20% of the cohort, minimum 2, so a
+# transcript must reach 1 TPM in 2 of 10 samples. That is a looser filter than
+# the full cohort will apply (19 of 91), so expect the pilot to carry more
+# transcripts into ORF calling, proportionally, than the real run.
+min_tx_tpm: 1.0
+min_tx_samples: 0
