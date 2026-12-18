@@ -39,8 +39,14 @@ read_length: 150
 # Microproteins/SEPs are conventionally < 100 aa. Lowering min_aa increases
 # both runtime and the false-positive rate steeply; below ~15 aa short-read
 # RNA-seq cannot say anything useful.
+#
+# Raising max_aa to 150 is a defensible variant, but it buys little evidence:
+# the GENCODE Ribo-seq catalogue holds 14,179 entries in the 20-100 aa window
+# and 14,897 in 20-150 aa, so ~700 extra entries can ever match. The cost is
+# more candidates to triage, and 100-150 aa is above the conventional
+# microprotein definition, so anything found there needs arguing for.
 min_aa: 20
-max_aa: 150
+max_aa: 100
 require_atg_start: true
 
 # PSAURON in-frame coding-potential cutoff used by TD2.Predict.

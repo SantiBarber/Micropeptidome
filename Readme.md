@@ -254,6 +254,16 @@ false-positive rate steeply; below about 15 aa short-read RNA-seq has little
 to say. TD2 reports `len:` including the stop codon position, while the
 filter here uses true peptide length, so the two differ by one.
 
+Raising `max_aa` to 150 is a defensible variant, but it buys little
+evidence. The Ribo-seq catalogue is the only independent support this
+workflow has, and it holds **14,179** entries between 20 and 100 aa against
+**14,897** between 20 and 150 aa: widening the window makes roughly 700 more
+entries matchable, a 5% gain on the layer that decides tier 1. What it does
+change is the triage burden, since every extra ORF called in 100-150 aa
+arrives with the same thin support as before. That range also sits above the
+conventional microprotein definition, so a hit there needs an argument for
+why it counts. Set it to 150 deliberately, not by default.
+
 **Expression filter.** A merged transcript enters ORF calling only if it
 reaches `min_tx_tpm` (1.0) in `min_tx_samples` samples (default: 20% of the
 cohort, minimum 2). This is the step that keeps the output about your
