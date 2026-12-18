@@ -1,8 +1,0 @@
-name: BlastP
-channels:
-  - conda-forge
-  - bioconda
-dependencies:
-  - python=3.10
-  - blast
-  - pandas

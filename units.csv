@@ -1,3 +1,6 @@
 sample,r1,r2
-Sample1_name,/path/to/sample/1/Sample1_R1_001.fastq.gz,/path/to/sample/1/Sample1_R2_001.fastq.gz
-Sample2_name,/path/to/sample/1/Sample2_R1_001.fastq.gz,/path/to/sample/1/Sample2_R2_001.fastq.gz
+# One row per sample. Paths must be absolute. Paired-end only.
+# The sample name becomes the column name in the count matrix, so use
+# letters, digits, dot, dash and underscore only.
+Sample1,/absolute/path/Sample1_R1_001.fastq.gz,/absolute/path/Sample1_R2_001.fastq.gz
+Sample2,/absolute/path/Sample2_R1_001.fastq.gz,/absolute/path/Sample2_R2_001.fastq.gz

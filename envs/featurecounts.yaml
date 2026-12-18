@@ -1,0 +1,6 @@
+name: micropeptidome-featurecounts
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - subread=2.0.6

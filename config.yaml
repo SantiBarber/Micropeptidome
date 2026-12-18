@@ -1,84 +1,152 @@
-# Paths
-units_csv: "/storage/scratch01/groups/md/microproteins/Microproteins_pipeline/Liver/units_liver.csv"
-sample_metadata_csv: "/storage/scratch01/groups/md/microproteins/Microproteins_pipeline/Liver/SampleMetadata.csv"
-cohort_prefix: "Liver"
+# Micropeptidome v2 configuration.
+#
+# Run one tissue per config file:
+#   snakemake --configfile config/Liver.yaml ...
+# Everything below can be overridden per tissue.
+
+# ---------------------------------------------------------------- inputs ---
+cohort: "Subcutaneous"
+units_csv: "/storage/scratch01/groups/md/microproteins/Microproteins_pipeline/Subcutaneous/units_subc.csv"
+outdir: "/storage/scratch01/groups/md/microproteins/Microproteins_pipeline/Subcutaneous"
+
 genome_fa: "/storage/scratch01/groups/md/microproteins/Microproteins_pipeline/GRCh38.primary_assembly.genome.fa"
 genome_gtf: "/storage/scratch01/groups/md/microproteins/Microproteins_pipeline/gencode.v38.primary_assembly.annotation.gtf"
 
-# BLASTP (human proteome homology)
-human_proteome_fa: "/storage/scratch01/groups/md/microproteins/Microproteins_pipeline/human_proteome.faa"
-human_blastdb_prefix: "/storage/scratch01/groups/md/microproteins/Microproteins_pipeline/human_proteome"  # where DB files will be created and with what prefix
+# Reviewed human proteome (UniProt SwissProt). Used to recognise candidates
+# that are really fragments or isoforms of proteins already known.
+swissprot_fa: "/storage/scratch01/groups/md/microproteins/Microproteins_pipeline/human_proteome.faa"
 
-# Helper scripts
-filter_smorf_pep_py: "scripts/filter_smorf_pep.py"
-tx_to_genome_py: "scripts/smorfs_transcript_to_genome_gtf.py"
-merge_script: "scripts/merge_shortstop_output.py"
-aggregate_script: "scripts/aggregate_smorfs_by_locus.py"
-make_smorf_rsem_ref_script: "scripts/make_smorf_rsem_ref_from_locus_summary.py"
-add_rsem_tpms_script: "scripts/add_rsem_tpms_to_locus_summary.py"
-export_tximport_script: "scripts/export_tximport_bundle.R"
-blastp_append_script: "scripts/blastp_append_human_homology.py"
+# GENCODE Ribo-seq ORF catalogue, BED12 on GRCh38. Published translation
+# evidence, which is what stands in for the Ribo-seq this project does not
+# have. Download (Phase 2, GENCODE v45):
+#   wget https://ftp.ebi.ac.uk/pub/databases/gencode/riboseq_orfs/phase2/Ribo-seq_ORFs.primary.bed
+# "comprehensive" (28,359 ORFs) is also available and is more inclusive than
+# "primary" (10,127). Leave empty to skip this layer.
+riboseq_orf_bed: ""
 
-# Output directories
-outdir: "/storage/scratch01/groups/md/microproteins/Microproteins_pipeline/Liver"
-cohort_results_dir: "/storage/scratch01/groups/md/microproteins/Microproteins_pipeline/Liver/results_cohort"
-cohort_merged_dir: "/storage/scratch01/groups/md/microproteins/Microproteins_pipeline/Liver/merged_cohort"
-rsem_dir: "/storage/scratch01/groups/md/microproteins/Microproteins_pipeline/Liver/results_rsem_smorf"
+# Optional per-sample clinical/phenotype table, joined into the DESeq2 inputs.
+# Keep real patient data out of the repository: point this at a path outside it.
+sample_metadata_csv: ""
+metadata_sample_column: "sample_id"
 
-# Sample metadata
-patient_id_column: "PatientID"
+# ------------------------------------------------------------- library -----
+# "reverse" = dUTP / Illumina stranded mRNA (StringTie --rf, featureCounts -s 2).
+strandedness: "reverse"
+read_length: 150
 
-# Alignment / assembly stack.
-# strandedness is shared across StringTie and RSEM.
-# "forward" corresponds to StringTie --fr.
-# "reverse" corresponds to StringTie --rf.
-strandedness: "reverse" # "none", "forward", or "reverse"
+# ------------------------------------------------- microprotein definition --
+# Microproteins/SEPs are conventionally < 100 aa. Lowering min_aa increases
+# both runtime and the false-positive rate steeply; below ~15 aa short-read
+# RNA-seq cannot say anything useful.
+min_aa: 20
+max_aa: 100
+require_atg_start: true
 
-# Trim Galore
-threads_trim_galore: 4
-mem_trim_galore_mb: 8000
-runtime_trim_galore_min: 180
+# PSAURON in-frame coding-potential cutoff used by TD2.Predict.
+psauron_cutoff: 0.5
 
-# STAR
-threads_star_index: 8
+# ------------------------------------------------- transcriptome filtering --
+# A merged transcript is carried into ORF calling only if it reaches
+# min_tx_tpm in at least min_tx_samples samples. This is what stops the whole
+# reference annotation flowing through `stringtie --merge -G`.
+# min_tx_samples: 0 means "20% of the cohort, at least 2".
+min_tx_tpm: 1.0
+min_tx_samples: 0
+stringtie_merge_use_reference: true
+stringtie_merge_min_tpm: 0.5
+stringtie_min_transcript_nt: 150
+stringtie_min_coverage: 1.0
+
+# ------------------------------------------------------ candidate filtering -
+# Remove ORFs that are in frame with, and inside, an annotated CDS.
+drop_cds_fragments: true
+# Remove ORFs that reproduce a reviewed protein over most of their length.
+drop_known_proteins: true
+tier_max_known_pident: 90.0
+tier_max_known_qcov: 80.0
+# Thresholds for tier 2.
+tier_min_psauron: 0.5
+tier_min_tis_score: 0.1
+blastp_evalue: 1.0e-3
+
+# --------------------------------------------------------- evidence layers --
+run_tis_transformer: true
+tis_transformer_model: "human"
+tis_transformer_fold: 0
+# "cpu" or "gpu". The cluster has an A100 partition; for GPU set the
+# accelerator to gpu, point tis_transformer_partition at it, and install a
+# CUDA torch build in envs/tis_transformer.yaml.
+tis_transformer_accelerator: "cpu"
+tis_transformer_partition: "main"
+tis_transformer_slurm_extra: ""
+
+# ShortStop predicts secreted/anchored/membrane character. It describes what a
+# peptide would do if translated, not whether it is, so it only annotates.
+run_shortstop: false
+shortstop_pred_csv: "sams.csv"
+shortstop_revision: "main"
+
+# PhyloCSF bigWig tracks, optional. Use {frame} to score all three reading
+# frames on the candidate's strand, e.g. "/refs/PhyloCSF{frame}.bw".
+# Not exercised end to end here: check the first scores by hand.
+phylocsf_bw: ""
+
+# ------------------------------------------------------------ quantification -
+# Primary output: integer counts over candidate CDS blocks from genomic BAMs.
+counts_restrict_to_candidates: true
+# Transcript-level context with Salmon (host transcript abundance).
+quantify_transcripts: true
+salmon_use_decoys: true
+salmon_kmer: 31
+
+# ------------------------------------------------------------------- STAR ---
+use_prebuilt_star_index: true
+star_index_dir: "/storage/scratch01/groups/md/microproteins/Microproteins_pipeline/Liver/star_index"
+star_twopass_mode: "basic"
+
+# ------------------------------------------------------- resources (SLURM) --
+threads_fastp: 8
+mem_fastp_mb: 8000
+runtime_fastp_min: 180
+
+threads_star_index: 16
 mem_star_index_mb: 64000
 runtime_star_index_min: 360
-threads_star_align: 8
+threads_star_align: 12
 mem_star_align_mb: 64000
 runtime_star_align_min: 720
-read_length: 150
-use_prebuilt_star_index: false # true = skip STAR genomeGenerate and use star_index_dir as an existing STAR index
-star_index_dir: "/storage/scratch01/groups/md/microproteins/Microproteins_pipeline/Liver/star_index"
-star_twopass_mode: "basic" # "none" or "basic"; set to "basic" to favor novel junction discovery
 
-# StringTie
-threads_stringtie: 2
-stringtie_min_transcript_nt: 150 # minimum assembled transcript length for StringTie; separate from min_aa
-stringtie_rRNA: true # set true to pass -N to StringTie3 for Total RNA / rRNA-depleted libraries
+threads_stringtie: 8
+mem_stringtie_mb: 16000
+runtime_stringtie_min: 240
+mem_stringtie_merge_mb: 32000
+runtime_stringtie_merge_min: 240
+mem_filter_transcriptome_mb: 32000
 
-# RSEM
-threads_rsem_align: 6
-threads_rsem_em: 6
+threads_td2: 8
+mem_td2_longorfs_mb: 32000
+runtime_td2_longorfs_min: 720
+mem_td2_predict_mb: 64000
+runtime_td2_predict_min: 720
 
-# ShortStop
-min_prob: None
+mem_ref_bed_mb: 16000
+mem_classify_mb: 24000
+threads_blastp: 16
+mem_blastp_mb: 24000
+runtime_blastp_min: 480
 
-# Threads
-threads_shortstop: 2
+threads_tis_transformer: 8
+mem_tis_transformer_mb: 64000
+runtime_tis_transformer_min: 1440
 
-# Runtime in minutes
-runtime_gffread_min: 60
-runtime_transdecoder_longorfs_min: 720
-runtime_transdecoder_predict_min: 720
-runtime_shortstop_predict_min: 360
+threads_featurecounts: 16
+mem_featurecounts_mb: 32000
+runtime_featurecounts_min: 480
 
-# Memory in MB
-mem_transdecoder_longorfs_mb: 32000
-mem_transdecoder_predict_mb: 64000
-
-# min_aa affects TD2.LongOrfs and the downstream peptide-length filtering step.
-# smaller values increase runtime and may increase false positives.
-# TD2 defaults to 90 aa if -m is not provided.
-min_aa: 30
-max_aa: 150
-pred_csv: "sams.csv" # this is ALL SAMs, but we can also use "sam_secreted.csv" or "sam_intracellular.csv" 
+threads_salmon_index: 16
+mem_salmon_index_mb: 64000
+runtime_salmon_index_min: 480
+threads_salmon_quant: 12
+mem_salmon_quant_mb: 32000
+runtime_salmon_quant_min: 240
+mem_tximport_mb: 32000

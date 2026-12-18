@@ -1,0 +1,8 @@
+name: micropeptidome-blast
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - python=3.10
+  - blast=2.15.0
+  - pandas=2.3.3

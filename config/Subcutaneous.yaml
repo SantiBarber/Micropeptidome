@@ -1,0 +1,12 @@
+# Per-tissue overrides. Values not set here come from config.yaml.
+#   snakemake --configfile config/Subcutaneous.yaml ...
+cohort: "Subcutaneous"
+units_csv: "/storage/scratch01/groups/md/microproteins/Microproteins_pipeline/Subcutaneous/units_subcutaneous.csv"
+outdir: "/storage/scratch01/groups/md/microproteins/Microproteins_pipeline/Subcutaneous"
+
+# Keep patient data outside the repository.
+sample_metadata_csv: ""
+
+# Shared across tissues so candidates are comparable between them.
+star_index_dir: "/storage/scratch01/groups/md/microproteins/Microproteins_pipeline/Liver/star_index"
+use_prebuilt_star_index: true

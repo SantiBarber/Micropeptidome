@@ -1,0 +1,6 @@
+# Template only. Keep real patient data OUT of this repository and point
+# sample_metadata_csv in config.yaml at a path outside the working tree.
+# sample_id must match the sample names in units.csv.
+sample_id,condition,sex,age,bmi
+Sample1,Control,Female,44,22.1
+Sample2,Obese,Male,53,43.3

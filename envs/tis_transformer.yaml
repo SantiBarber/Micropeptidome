@@ -1,0 +1,16 @@
+name: micropeptidome-tis-transformer
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - python=3.10
+  - pandas=2.3.3
+  - numpy=1.26.4
+  - pip
+  - pip:
+      # CPU wheels by default. For the cluster's A100 partition, swap the
+      # index URL for the matching CUDA build and set
+      # tis_transformer_accelerator: gpu in config.yaml.
+      - --extra-index-url https://download.pytorch.org/whl/cpu
+      - torch==2.11.0
+      - transcript_transformer

@@ -1,121 +1,288 @@
-# Setup
+# Micropeptidome
 
-This pipeline requires Snakemake to run. It is recommended to set up a conda enviroment with snakemake. To install a snakemake in a conda enviroment, use:
+Candidate microprotein discovery and quantification from paired-end bulk
+RNA-seq, without Ribo-seq.
+
+Input: FASTQ pairs listed in `units.csv`.
+Output: a raw integer count matrix over candidate microproteins, plus an
+evidence table saying why each candidate is there.
+
+---
+
+## What this can and cannot tell you
+
+RNA-seq measures transcript abundance. It does not measure translation. No
+arrangement of these tools changes that, so the workflow is built to be
+explicit about which part of each claim is measured and which is predicted:
+
+| Claim | Status here |
+|---|---|
+| This ORF exists in a transcript the cohort expresses | **Measured.** Assembly plus a per-sample expression filter. |
+| This ORF's region is covered at this depth in each sample | **Measured.** The count matrix. |
+| This ORF is translated | **Predicted**, except where it matches the GENCODE Ribo-seq ORF catalogue, where it is measured by somebody else's Ribo-seq. |
+| This microprotein is more abundant in condition A | **Not supported by this data.** You can test whether the *transcript region* encoding it differs. |
+
+The last row matters most. For a candidate inside a coding gene, reads over
+its CDS are the host mRNA's reads, and nothing separates them. The table
+carries `annotation_class` and `host_transcript_tpm` on every row so that is
+visible per candidate rather than discovered at the end. Candidates in
+lncRNAs, UTRs and intergenic transcripts are much more interpretable than
+candidates inside coding sequence.
+
+---
+
+## Workflow
+
 ```
+FASTQ (paired)
+  -> fastp                    trimming + QC JSON
+  -> STAR (2-pass)            genome alignment
+  -> StringTie                per-sample assembly
+  -> StringTie --merge        cohort transcriptome
+  -> StringTie -e             re-quantify every merged transcript in every sample
+  -> expression filter        drop transcripts the cohort does not express   <-- key step
+  -> gffread                  transcript sequences
+  -> TD2.LongOrfs/.Predict    complete, strand-specific ORFs + PSAURON score
+  -> ORF -> genome            strand- and phase-aware mapping
+  -> collapse                 one record per unique genomic CDS structure
+  -> evidence layers          see below
+  -> tiering                  candidate set
+  -> featureCounts            raw integer counts over candidate CDS blocks   <-- main output
+  -> Salmon + tximport        host-transcript context
+```
+
+### Evidence layers
+
+| Layer | What it is | Role |
+|---|---|---|
+| `annotation_class` | Frame-aware comparison with the reference annotation | Decides whether an ORF is a new peptide or a piece of a known protein |
+| `riboseq_match` | Overlap with the GENCODE Ribo-seq ORF catalogue | Published experimental translation evidence; defines tier 1 |
+| `tis_score` | TIS Transformer, a transformer over transcript sequence | Translation initiation, no Ribo-seq needed |
+| `psauron_score` | PSAURON, a neural in-frame coding model (ships with TD2) | Coding potential |
+| `kozak_class` | Initiation context | Weak, cheap, independent |
+| `sp_pident` / `sp_qcov` | BLASTP against reviewed human proteins | Removes known proteins and isoforms |
+| `phylocsf_score` | Codon-level selection (optional) | Positive evidence only; never removes a candidate |
+| `shortstop_class` | Secreted/anchored/membrane (optional) | Annotation only; see below |
+
+ShortStop predicts what a peptide would *do* if it were made, not whether it
+is made. It is off by default and never gates the candidate set. Turn it on
+with `run_shortstop: true` if you want the localisation call as a column.
+
+### Tiers
+
+| Tier | Meaning |
+|---|---|
+| 1 | Matches the GENCODE Ribo-seq ORF catalogue by structure, or by reading frame and stop codon. Measured translation evidence. |
+| 2 | No catalogue match, but passes the filters and is supported by both coding-potential models plus initiation context or conservation. |
+| 3 | Passes the filters. Prediction only. |
+| excluded | In frame inside an annotated CDS, or reproduces a reviewed protein. Kept in the table with `pass_filter = 0` and an `exclusion_reason`. |
+
+Nothing is deleted silently: every ORF that reaches the end appears in
+`<cohort>.microprotein_candidates.tsv`, passing or not.
+
+---
+
+## Setup
+
+### Snakemake
+
+```bash
 conda create -n snakemake -c conda-forge -c bioconda snakemake
 conda activate snakemake
-snakemake --version
-```
-To learn more about conda, please visit [Anaconda](https://anaconda.org/channels/anaconda/packages/conda/overview).
-
-To download this pipeline, use:
-```
-git clone https://github.com/SantiBarber/Micropeptidome.git
 ```
 
-The work in progress version:
-```
-git clone --branch Working_TD2 https://github.com/SantiBarber/Micropeptidome.git
-```
+Snakemake 7.x uses `--slurm`. Snakemake 8.x needs `--executor slurm` and the
+`snakemake-executor-plugin-slurm` package.
 
-Please download the required proteome/genome references. I would recommend downloading the Ensembl GTF annotation and FASTA since it makes a distinction between 5' and 3' UTRs that Genecode annotation does not. However, Ensembl uses contigs such as `1, 2...` for chromosomes which messes up ShortStop (`str` vs `int`). I have to corret this in the ShortStop at some point. FOR NOW, use the Genecode annotation.
+### Reference data
 
-The original `ShortStop` published by Dr. Brendan Miller was trained with human data. For more information about `ShorStop`, please refere to the original repository [here](https://github.com/brendan-miller-salk/ShortStop) and paper [here](https://link.springer.com/article/10.1186/s44330-025-00037-4).
+Genome and annotation (GENCODE, GRCh38; keep the same pair everywhere):
 
-### Genecode - Recommended for now
-
-#### Genome.fa FASTA (GRCh38 primary assembly)
-```
+```bash
 wget https://ftp.ebi.ac.uk/pub/databases/gencode/Gencode_human/release_38/GRCh38.primary_assembly.genome.fa.gz
-gunzip GRCh38.primary_assembly.genome.fa.gz
-```
-#### Annotation GTF (GRCh38; contigs like "chr1", "chr2"... to match the FASTA above)
-```
 wget https://ftp.ebi.ac.uk/pub/databases/gencode/Gencode_human/release_38/gencode.v38.primary_assembly.annotation.gtf.gz
-gunzip gencode.v38.primary_assembly.annotation.gtf.gz
-```
-### Ensembl
-
-#### Genome FASTA (GRCh38 primary assembly, unmasked)
-```
-wget https://ftp.ensembl.org/pub/current_fasta/homo_sapiens/dna/Homo_sapiens.GRCh38.dna.primary_assembly.fa.gz
-gunzip Homo_sapiens.GRCh38.dna.primary_assembly.fa.gz
-```
-#### Annotation GTF (GRCh38; contigs like "1", "2", ... to match the FASTA above)
-```
-wget https://ftp.ensembl.org/pub/current_gtf/homo_sapiens/Homo_sapiens.GRCh38.115.gtf.gz
-gunzip Homo_sapiens.GRCh38.115.gtf.gz
+gunzip GRCh38.primary_assembly.genome.fa.gz gencode.v38.primary_assembly.annotation.gtf.gz
 ```
 
-### Proteome
+Reviewed human proteome:
 
-#### Proteome.faa (FASTA)
+```bash
+wget -O human_proteome.faa \
+  "https://rest.uniprot.org/uniprotkb/stream?query=organism_id:9606+AND+reviewed:true&format=fasta"
 ```
-wget -O human_proteome.faa "https://rest.uniprot.org/uniprotkb/stream?query=organism_id:9606+AND+reviewed:true&format=fasta"
+
+GENCODE Ribo-seq ORF catalogue — **get this one.** It is the only measured
+translation evidence available without running Ribo-seq, and it is what
+tier 1 is built from. GRCh38 coordinates, so it works with any GENCODE
+release.
+
+```bash
+# Phase 2, GENCODE v45: 10,127 ORFs
+wget https://ftp.ebi.ac.uk/pub/databases/gencode/riboseq_orfs/phase2/Ribo-seq_ORFs.primary.bed
+# or the more inclusive set: 28,359 ORFs
+wget https://ftp.ebi.ac.uk/pub/databases/gencode/riboseq_orfs/phase2/Ribo-seq_ORFs.comprehensive.bed
 ```
 
-# Run μ-Peptidome analysis
+Point `riboseq_orf_bed` at the file. Leave it empty to skip the layer, in
+which case no candidate can reach tier 1.
 
-## Run the pipeline
+### Configure
 
-The firts the pipeline runs, it builds the conda enviroments containing dependencies. Change the path `/path/to/conda_envs` to the path where you want the enviroments to be created. 
+Edit `config.yaml`, or keep one file per tissue and pass it on the command
+line. Set at minimum: `cohort`, `units_csv`, `outdir`, `genome_fa`,
+`genome_gtf`, `swissprot_fa`, `strandedness`.
 
-You can change the settings in the `config.yaml` file. Importantly, set the full pathname to the GTF and FASTA annotations.
+`units.csv` lists the FASTQ pairs. Sample names become the count matrix
+columns.
 
-You can create the enviroments and run the pipeline with:
+**Patient data:** keep `sample_metadata_csv` pointed outside the repository.
+`SampleMetadata.template.csv` shows the expected shape; the real file is
+git-ignored.
+
+---
+
+## Run
+
+```bash
+sbatch run_snakemake.sbatch config/Liver.yaml
 ```
-snakemake --use-conda --slurm -j 32 --conda-frontend conda --conda-prefix /path/to/conda_envs \
-  --rerun-incomplete \
-  --latency-wait 60
+
+or directly:
+
+```bash
+snakemake --configfile config/Liver.yaml --use-conda --slurm -j 32 \
+  --conda-prefix ~/conda_envs --rerun-incomplete --latency-wait 60
 ```
-The last flags are not strictly necessary.
 
-## Further considerations
+Check the plan first with `-n`. Environments are built on the first run.
 
-To change what ShortStop prediction to use, change `pred_csv: "sams.csv"` to `sams_secreted.csv` or `sams_intracellular.csv`. For more information, check out ShortStop documentation [here](https://github.com/brendan-miller-salk/ShortStop).
+---
 
-The "Annotator.py" script works better with Ensembl-style GTF annotations since those make a distinction between `five_prime_utr` and `three_prime_utr`. In Gencode annotations, there is no such distinction and both fall back to custom made `UTR_ORF` bucket. Regardless of which annotation you want to use, keep it consistent across STAR index generation, StringTie assembly/merge, and the downstream annotation steps.
+## Outputs
 
-The current workflow is:
-`FASTQ -> Trim Galore -> STAR BAMs -> StringTie per patient -> one StringTie merge across all samples -> TD2 -> ShortStop -> one cohort-level locus summary -> RSEM`.
+In `<outdir>/results/`:
 
-Trim Galore removes adapter-contaminated and low-quality sequence before alignment. The trimmed paired FASTQs are then aligned with `STAR` to produce per-patient coordinate-sorted genome BAMs. By default the STAR index is generated inside the workflow from `genome_fa`, `genome_gtf`, and `read_length`. If you already have a STAR index, set `use_prebuilt_star_index: true` and point `star_index_dir` at that directory; the workflow will validate that the expected STAR index files exist there and then use it directly.
+| File | Contents |
+|---|---|
+| `<cohort>.microprotein_counts.tsv` | **Raw integer counts**, candidates x samples. DESeq2/edgeR ready. |
+| `<cohort>.microprotein_candidates.tsv` | One row per candidate: coordinates, sequence, every evidence column, tier, exclusion reason. |
+| `<cohort>.microprotein_counts.summary.tsv` | Per-sample assignment stats and how much landed on candidates. |
+| `<cohort>.microprotein_dds_inputs.rds` | `counts`, `rowData`, `colData`, ready to build a DESeqDataSet. |
+| `<cohort>.transcript_counts.rds` | Salmon + tximport transcript and gene level, for host context. |
 
-StringTie first assembles transcripts per patient from the STAR BAMs, then merges all patient GTFs into one cohort-wide merged transcriptome. TD2, smORF filtering, annotation, and ShortStop all run on that one merged transcriptome, not on per-patient assemblies.
+Intermediates worth reading: `assembly/<cohort>.transcript_support.tsv` (what
+the expression filter kept and dropped) and `qc/<cohort>.multiqc.html`.
 
-`SampleMetadata.csv` still needs a `PatientID` column so sample names can be checked against `units.csv`, but the active DAG no longer splits discovery or quantification by condition.
+Starting an analysis:
 
-RSEM quantification is now done once against one cohort-wide smORF reference built from the single cohort `all_loci.csv`. Every sample is quantified against that same reference. The workflow keeps `all_loci.csv` and `all_loci.with_tpms.csv` as intermediates for the downstream steps and retains the BLAST-annotated summary plus a tximport R object as the main cohort outputs.
+```r
+x   <- readRDS("Liver.microprotein_dds_inputs.rds")
+dds <- DESeq2::DESeqDataSetFromMatrix(x$counts, x$colData, ~ condition)
+```
 
-Thus, the BAMs in this pipeline now have distinct purposes:
-STAR BAM: genome alignment input for per-patient StringTie assembly.
-Bowtie2/RSEM BAM: alignments to the cohort-wide smORF transcriptome for quantification.
+### How to read the count matrix
 
-The pipeline also exports a tximport-ready R object built from the per-sample RSEM isoform quantifications and the shared `tx2gene` map
-`<cohort>.all_loci.blastp_human.tximport.rds` with:
+featureCounts runs with `-O`, so a fragment is counted for every candidate it
+overlaps. Candidates overlap each other and their host genes, and each is
+tested on its own.
 
-- txi$counts
-- txi$abundance
-- txi$length
+* Comparing **one candidate across samples** is fine. That is what
+  differential expression does.
+* Comparing **two candidates within a sample** is not. A column does not sum
+  to the library size, and feature lengths differ.
 
-This object contains tximport-derived counts, abundances, and effective lengths for the loci present in the final BLAST-annotated summary, which is more appropriate for downstream DE analysis than treating exported expected-count tables as raw counts.
+---
+
+## Choices worth knowing about
+
+**Length window.** `min_aa: 20`, `max_aa: 100`. Microproteins are
+conventionally under 100 aa. Lowering `min_aa` raises runtime and the
+false-positive rate steeply; below about 15 aa short-read RNA-seq has little
+to say. TD2 reports `len:` including the stop codon position, while the
+filter here uses true peptide length, so the two differ by one.
+
+**Expression filter.** A merged transcript enters ORF calling only if it
+reaches `min_tx_tpm` (1.0) in `min_tx_samples` samples (default: 20% of the
+cohort, minimum 2). This is the step that keeps the output about your
+samples rather than about GENCODE. Relax it for discovery, tighten it for a
+clean set.
+
+**`-O` in featureCounts.** Chosen so each candidate sees every fragment that
+covers it, and so counts stay integers. `--fraction` would break DESeq2.
+
+**Multimapping reads are excluded.** Candidates in repeats and pseudogenes
+are therefore undercounted. Changing this would create a different and worse
+bias.
+
+---
 
 ## Troubleshooting
 
-1. Errors building the enviroments
+**Conda environments fail to build.** Remove the prefix directory and retry:
 
-Nuke the environment directory
-```
-rm -rf /path/to/your/conda_envs
-```
-
-Clean packages and tarballs and try again
-```
+```bash
+rm -rf ~/conda_envs
 conda clean --packages --tarballs -y
 ```
 
-Then, try again!
+**"No transcript reached N TPM in M samples."** Usually `strandedness` is
+wrong. Check a `qc/fastp/*.json` and a STAR `Log.final.out`, and confirm
+`reverse` (dUTP protocols) is right for your library.
 
-If the failure happens while creating `envs/smORFs.yaml` or `envs/shortstop.yaml`, remove the failed environment directory and let Snakemake recreate it. `ShortStop` is installed with `pip --no-deps`, and its Python/ML stack now lives in `envs/shortstop.yaml` so it does not conflict with the newer `StringTie` toolchain in `envs/smORFs.yaml`.
+**STAR index errors.** An index can only be read by the STAR release that
+built it. `envs/star.yaml` pins 2.7.11b; rebuild the index if your existing
+one came from another version.
 
-2. SLURM execution may be expressed as either `--slurm` or `--executor slurm` depending on snakemake version. If the first one does not work for you, try the second one.
+**TIS Transformer.** Off-switch is `run_tis_transformer: false`. The
+environment installs CPU torch; for the cluster's A100 partition, install a
+CUDA build in `envs/tis_transformer.yaml`, set
+`tis_transformer_accelerator: gpu` and `tis_transformer_partition: gpu`.
+
+**TD2 reuses old results.** `TD2.LongOrfs` exits without working if its
+output directory already holds results. The rule deletes that directory
+first, so changing `min_aa` does take effect.
+
+---
+
+## Status
+
+Verified: coordinate mapping and frame logic (unit tests on both strands,
+multi-exon, checked by independent translation), the classifier against
+hand-built cases for every category, Ribo-seq catalogue matching in all four
+modes, the expression filter, collapsing, the count matrix and the R
+bundling, TD2 flag behaviour, and the Snakemake DAG under three
+configurations.
+
+Not yet run end to end on real data. The PhyloCSF layer is untested because
+the tracks are not on this cluster. TIS Transformer's output column names
+are read defensively; the first real run will confirm them.
+
+### What changed from v1, and why
+
+| Change | Reason |
+|---|---|
+| Expression filter after `stringtie --merge` | `--merge -G` passed all of GENCODE through, so ORF calling described the annotation, not the cohort. Liver and Subcutaneous had produced near-identical ORF inventories. |
+| `TD2 -S` | Without it TD2 calls ORFs on the reverse strand of transcripts, and the old mapper ignored the GFF3 strand column, placing them at wrong genomic coordinates. |
+| `TD2 --complete-orfs-only` | 22% of previous candidates had no stop codon. |
+| `TD2 --all-good` | TD2 keeps one ORF per transcript by default, which discards uORFs and dORFs on coding transcripts. Verified: 4 ORFs vs 1 on a test transcript. |
+| Frame-aware classification | `oORF` merged in-frame fragments of known proteins with genuine out-of-frame peptides. 47% of v1 output was `oORF`. |
+| Collapse on full CDS block structure | v1 keyed on outer coordinates, merging unrelated ORFs; one "locus" spanned 58 kb. |
+| featureCounts replaces RSEM-on-CDS | The old CDS-only bowtie2/RSEM reference could not fit 2x150 fragments: 41% of ORFs under 150 nt were zero in every sample against 5% over 350 nt. The numbers tracked ORF length. |
+| Salmon for transcript context | Host-transcript abundance is needed to interpret any candidate inside a gene. |
+| GENCODE Ribo-seq ORF catalogue | Supplies measured translation evidence without running Ribo-seq. |
+| TIS Transformer | Sequence-based transformer for initiation, independent of the feature-based tools. |
+| ShortStop demoted to optional | It predicts localisation, not translation, so it should not gate candidates. |
+| fastp replaces Trim Galore; MultiQC in-workflow | One tool for trimming and QC; QC stops being a manual side step. |
+| Pinned tool versions | v1 installed ShortStop from GitHub HEAD and TD2 unpinned, so runs were not reproducible. |
+| `SampleMetadata.csv` untracked | It held per-patient clinical data in a public repository. See below. |
+
+---
+
+## Note on the repository history
+
+`SampleMetadata.csv` (BMI, diabetes, fibrosis, steatosis, age, sex per
+patient) was committed to this repository and is still in its git history on
+earlier branches. Removing it here stops it spreading further but does not
+erase it. Check this against your data agreement and your institution's
+rules; purging history and rotating the repository's visibility is a
+decision for you, not something this branch does.

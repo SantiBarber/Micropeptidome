@@ -1,0 +1,7 @@
+name: micropeptidome-pydata
+channels:
+  - conda-forge
+dependencies:
+  - python=3.10
+  - pandas=2.3.3
+  - numpy=1.26.4

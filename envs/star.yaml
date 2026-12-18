@@ -1,8 +1,9 @@
-name: star
+name: micropeptidome-star
 channels:
   - conda-forge
   - bioconda
 dependencies:
   - python=3.10
-  - star
-  - samtools
+  # Pinned: a STAR index can only be read by the release that built it.
+  - star=2.7.11b
+  - samtools=1.19.2

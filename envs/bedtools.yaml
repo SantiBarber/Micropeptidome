@@ -1,0 +1,8 @@
+name: micropeptidome-bedtools
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - python=3.10
+  - bedtools=2.31.1
+  - pandas=2.3.3

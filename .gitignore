@@ -1,19 +1,25 @@
 # Snakemake working dirs / outputs
 .snakemake/
+logs/
 results/
 _STARtmp/
-Liver_summary.all_loci.with_tpms.blastp_human.blast_tmp/
-Liver_summary.shared_ge2.with_tpms.blastp_human.blast_tmp/
 
-# Workflow-generated cohort summaries (written to CWD by default rules)
+# Patient data must never be committed. Use SampleMetadata.template.csv as the
+# shape, and keep the real file outside the repository.
+SampleMetadata.csv
+*.metadata.csv
+
+# Workflow outputs
 *.all_loci*.csv
-*.shared_ge*.csv
 *.with_tpms*.csv
 *.blastp_human*.csv
 *.blast_tmp/
+*.microprotein_candidates.tsv
+*.microprotein_counts*.tsv
+*.rds
 
 # Python cruft
-__pycache__/ s
+__pycache__/
 *.py[cod]
 
 # OS/editor cruft
@@ -21,15 +27,16 @@ __pycache__/ s
 *.swp
 *.swo
 
-# Other files
-units_test.csv
-
-# annotations
+# Reference data (large; download per the README)
 *.faa
 *.fa
+*.fa.fai
 *.gtf
+*.bed
+*.bw
 
-# other 
+# Scratch
+units_test.csv
 *.sh
 *.err
 *.out

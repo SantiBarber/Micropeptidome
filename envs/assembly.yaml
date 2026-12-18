@@ -1,0 +1,17 @@
+name: micropeptidome-assembly
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - python=3.10
+  - stringtie=3.0.3
+  - gffread=0.12.9
+  - samtools=1.19.2
+  - pandas=2.3.3
+  - numpy=1.26.4
+  - biopython=1.87
+  - pip
+  - git
+  - pip:
+      # TD2 brings in PSAURON, the neural coding-potential model it scores with.
+      - TD2==1.0.8

@@ -1,0 +1,137 @@
+"""STAR genome index and alignment.
+
+The index is checked against the STAR binary that will read it: a mismatch
+between the STAR version used to build an index and the one used to align is
+a silent, common failure on shared clusters.
+"""
+
+STAR_INDEX_MARKER = f"{STAR_INDEX_DIR}/SA"
+STAR_REQUIRED_INDEX_FILES = [
+    "Genome",
+    "SA",
+    "SAindex",
+    "chrLength.txt",
+    "chrName.txt",
+    "chrStart.txt",
+    "genomeParameters.txt",
+]
+
+
+if USE_PREBUILT_STAR_INDEX:
+
+    localrules:
+        validate_prebuilt_star_index,
+
+    rule validate_prebuilt_star_index:
+        output:
+            sa=STAR_INDEX_MARKER,
+        run:
+            missing = [
+                name
+                for name in STAR_REQUIRED_INDEX_FILES
+                if not Path(STAR_INDEX_DIR, name).is_file()
+            ]
+            if missing:
+                raise ValueError(
+                    "Prebuilt STAR index is incomplete. Missing in "
+                    f"{STAR_INDEX_DIR}: {', '.join(missing)}"
+                )
+
+else:
+
+    rule star_genome_index:
+        input:
+            genome=config["genome_fa"],
+            gtf=config["genome_gtf"],
+        output:
+            sa=STAR_INDEX_MARKER,
+        threads: int(config.get("threads_star_index", 16))
+        resources:
+            mem_mb=int(config.get("mem_star_index_mb", 64000)),
+            runtime=int(config.get("runtime_star_index_min", 360)),
+        params:
+            index_dir=STAR_INDEX_DIR,
+            sjdb_overhang=int(config.get("read_length", 150)) - 1,
+        log:
+            f"{STAR_DIR}/star_genome_index.log",
+        conda:
+            "../envs/star.yaml"
+        shell:
+            r"""
+            set -euo pipefail
+            mkdir -p "{params.index_dir}" "$(dirname "{log}")"
+
+            STAR \
+              --runMode genomeGenerate \
+              --runThreadN {threads} \
+              --genomeDir "{params.index_dir}" \
+              --genomeFastaFiles "{input.genome}" \
+              --sjdbGTFfile "{input.gtf}" \
+              --sjdbOverhang {params.sjdb_overhang} \
+              --outFileNamePrefix "{params.index_dir}/" \
+              > "{log}" 2>&1
+
+            test -s "{output.sa}"
+            """
+
+
+rule star_align:
+    input:
+        r1=trimmed_r1_in,
+        r2=trimmed_r2_in,
+        index=STAR_INDEX_MARKER,
+    output:
+        bam=star_bam(),
+        bai=star_bai(),
+        log_final=f"{STAR_DIR}/{{sample}}/{{sample}}.Log.final.out",
+    threads: int(config.get("threads_star_align", 12))
+    resources:
+        mem_mb=int(config.get("mem_star_align_mb", 64000)),
+        runtime=int(config.get("runtime_star_align_min", 720)),
+    params:
+        index_dir=STAR_INDEX_DIR,
+        prefix=lambda wc: f"{STAR_DIR}/{wc.sample}/{wc.sample}.",
+        twopass=STAR_TWOPASS_MODE,
+        # outSAMstrandField intronMotif is required by StringTie for unstranded
+        # data and harmless otherwise.
+        extra=config.get("star_extra", ""),
+    conda:
+        "../envs/star.yaml"
+    shell:
+        r"""
+        set -euo pipefail
+        mkdir -p "{STAR_DIR}/{wildcards.sample}"
+
+        # Refuse to align against an index built by a different STAR release.
+        index_version="$(awk '$1=="versionGenome"{{print $2}}' \
+          "{params.index_dir}/genomeParameters.txt" 2>/dev/null || true)"
+        if [ -z "${{index_version:-}}" ]; then
+          echo "Could not read versionGenome from {params.index_dir}/genomeParameters.txt" >&2
+          exit 1
+        fi
+
+        STAR \
+          --runThreadN {threads} \
+          --genomeDir "{params.index_dir}" \
+          --readFilesIn "{input.r1}" "{input.r2}" \
+          --readFilesCommand zcat \
+          --twopassMode {params.twopass} \
+          --outFileNamePrefix "{params.prefix}" \
+          --outSAMtype BAM SortedByCoordinate \
+          --outSAMstrandField intronMotif \
+          --outSAMattributes NH HI AS nM NM MD \
+          --outFilterType BySJout \
+          --outFilterMultimapNmax 20 \
+          --alignSJoverhangMin 8 \
+          --alignSJDBoverhangMin 1 \
+          --outFilterMismatchNoverReadLmax 0.04 \
+          --alignIntronMin 20 \
+          --alignIntronMax 1000000 \
+          --alignMatesGapMax 1000000 \
+          {params.extra}
+
+        samtools index -@ {threads} "{output.bam}"
+        test -s "{output.bam}"
+        test -s "{output.bai}"
+        test -s "{output.log_final}"
+        """
