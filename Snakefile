@@ -18,11 +18,13 @@
 #                                 GENCODE Ribo-seq ORF catalogue, TIS Transformer,
 #                                 Kozak, optional PhyloCSF, optional ShortStop)
 #   -> tiering                   (candidate set)
-#   -> featureCounts + Salmon    (raw counts for candidates; transcript-level context)
+#   -> featureCounts            (raw counts for candidates)
+#   -> StringTie pivot          (host-transcript abundance per candidate)
 #
 # Primary outputs (see README.md):
 #   <cohort>.microprotein_candidates.tsv
 #   <cohort>.microprotein_counts.tsv          <- raw integer counts, DESeq2-ready
+#   <cohort>.microprotein_host_tpm.tsv        <- host transcript abundance
 #   <cohort>.microprotein_dds_inputs.rds
 ####################################################################
 
@@ -51,6 +53,8 @@ ALL_TARGETS = [
     deseq_inputs_rds(),
     multiqc_report(),
     transcript_support_table(),
+    transcript_tpm_matrix(),
+    host_tpm_matrix(),
 ]
 
 if QUANTIFY_TRANSCRIPTS:

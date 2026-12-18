@@ -308,6 +308,14 @@ def transcript_counts_rds() -> str:
     return f"{RESULTS_DIR}/{COHORT}.transcript_counts.rds"
 
 
+def transcript_tpm_matrix() -> str:
+    return f"{RESULTS_DIR}/{COHORT}.transcript_tpm.tsv"
+
+
+def host_tpm_matrix() -> str:
+    return f"{RESULTS_DIR}/{COHORT}.microprotein_host_tpm.tsv"
+
+
 def featurecounts_raw() -> str:
     return f"{QUANT_DIR}/featurecounts/{COHORT}.featureCounts.txt"
 

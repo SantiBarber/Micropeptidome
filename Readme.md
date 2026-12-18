@@ -48,7 +48,7 @@ FASTQ (paired)
   -> evidence layers          see below
   -> tiering                  candidate set
   -> featureCounts            raw integer counts over candidate CDS blocks   <-- main output
-  -> Salmon + tximport        host-transcript context
+  -> StringTie pivot          host-transcript abundance per candidate
 ```
 
 ### Evidence layers
@@ -126,14 +126,17 @@ wget https://ftp.ebi.ac.uk/pub/databases/gencode/riboseq_orfs/phase2/Ribo-seq_OR
 **Use the Phase 2 comprehensive file.** Phase 2 is not simply a larger
 Phase 1: it drops Phase 1's "16 aa or longer" rule, so its median entry is
 13 aa and 47% of it is shorter than 16 aa, down to 2 aa. Entries that short
-cannot match a 20-100 aa candidate. What matters is how many entries fall
-inside the window this workflow searches:
+cannot match a candidate of 20 aa or more. What matters is how many entries
+fall inside the window this workflow searches:
 
-| File | ORFs | In the 20-100 aa window |
-|---|---|---|
-| `Ribo-seq_ORFs.comprehensive.bed` (Phase 2, v45) | 28,359 | **14,179** |
-| `Ribo-seq_ORFs.all.bed` (Phase 1, v35) | 7,264 | 6,136 |
-| `Ribo-seq_ORFs.primary.bed` (Phase 2, v45) | 10,127 | 3,401 |
+| File | ORFs | In 20-100 aa | In 20-150 aa |
+|---|---|---|---|
+| `Ribo-seq_ORFs.comprehensive.bed` (Phase 2, v45) | 28,359 | **14,179** | **14,897** |
+| `Ribo-seq_ORFs.all.bed` (Phase 1, v35) | 7,264 | 6,136 | 6,440 |
+| `Ribo-seq_ORFs.primary.bed` (Phase 2, v45) | 10,127 | 3,401 | 3,454 |
+
+Widening `max_aa` from 100 to 150 adds only about 700 matchable entries, so
+the catalogue is not the reason to choose one or the other.
 
 Phase 2 comprehensive already contains 99% of Phase 1's in-window entries
 (all but 139), so there is no reason to combine them. Never combine Phase 2
@@ -182,9 +185,11 @@ In `<outdir>/results/`:
 |---|---|
 | `<cohort>.microprotein_counts.tsv` | **Raw integer counts**, candidates x samples. DESeq2/edgeR ready. |
 | `<cohort>.microprotein_candidates.tsv` | One row per candidate: coordinates, sequence, every evidence column, tier, exclusion reason. |
+| `<cohort>.microprotein_host_tpm.tsv` | **Host-transcript abundance**, same rows as the count matrix: for each candidate, the TPM of the most abundant transcript it was called on. |
+| `<cohort>.transcript_tpm.tsv` | Transcript x sample TPM for the whole cohort transcriptome. |
 | `<cohort>.microprotein_counts.summary.tsv` | Per-sample assignment stats and how much landed on candidates. |
 | `<cohort>.microprotein_dds_inputs.rds` | `counts`, `rowData`, `colData`, ready to build a DESeqDataSet. |
-| `<cohort>.transcript_counts.rds` | Salmon + tximport transcript and gene level, for host context. |
+| `<cohort>.transcript_counts.rds` | Salmon + tximport, only when `quantify_transcripts: true`. |
 
 Intermediates worth reading: `assembly/<cohort>.transcript_support.tsv` (what
 the expression filter kept and dropped) and `qc/<cohort>.multiqc.html`.
@@ -206,6 +211,38 @@ tested on its own.
   differential expression does.
 * Comparing **two candidates within a sample** is not. A column does not sum
   to the library size, and feature lengths differ.
+
+### Host-transcript abundance, and why it ships by default
+
+`<cohort>.microprotein_host_tpm.tsv` has the same rows and columns as the
+count matrix. Each cell is the TPM of the most abundant transcript that
+candidate's ORF was called on, in that sample.
+
+Read the two together. A candidate inside a coding gene cannot have its reads
+separated from its host mRNA's, so if a candidate's counts rise and fall with
+its host's TPM across samples, the count matrix is reporting the host gene.
+If the candidate sits in a lncRNA or an intergenic transcript, the host *is*
+the thing encoding it, and the two columns say the same thing on purpose.
+
+The numbers come from `stringtie -e`, which quantifies every merged
+transcript in every sample. The transcriptome filter needs that pass anyway,
+so this is a pivot of results already paid for.
+
+Two caveats. StringTie's TPMs are normalised over the whole merged
+transcriptome, before filtering, so they compare across samples but do not
+sum to 1e6 over the kept subset. And they are abundance estimates, not
+counts: test with the count matrix, interpret with this one.
+
+### Salmon
+
+Off by default (`quantify_transcripts: false`). Nothing in the workflow
+consumes its output: host context comes from the StringTie pivot above at no
+extra cost, so a decoy-aware index over the transcriptome plus the genome,
+and one quantification job per sample, would buy a file the pipeline never
+reads. Turn it on only for a separate transcript-level differential
+expression analysis, where Salmon's estimated counts and effective lengths
+are genuinely better than StringTie's TPMs. It then writes
+`<cohort>.transcript_counts.rds` via tximport.
 
 ---
 
@@ -290,7 +327,7 @@ are read defensively; the first real run will confirm them.
 | Frame-aware classification | `oORF` merged in-frame fragments of known proteins with genuine out-of-frame peptides. 47% of v1 output was `oORF`. |
 | Collapse on full CDS block structure | v1 keyed on outer coordinates, merging unrelated ORFs; one "locus" spanned 58 kb. |
 | featureCounts replaces RSEM-on-CDS | The old CDS-only bowtie2/RSEM reference could not fit 2x150 fragments: 41% of ORFs under 150 nt were zero in every sample against 5% over 350 nt. The numbers tracked ORF length. |
-| Salmon for transcript context | Host-transcript abundance is needed to interpret any candidate inside a gene. |
+| Host-transcript abundance from the StringTie pivot | Needed to interpret any candidate inside a gene, and free: the filter already computes it. Salmon is kept but off, since nothing consumes it. |
 | GENCODE Ribo-seq ORF catalogue | Supplies measured translation evidence without running Ribo-seq. |
 | TIS Transformer | Sequence-based transformer for initiation, independent of the feature-based tools. |
 | ShortStop demoted to optional | It predicts localisation, not translation, so it should not gate candidates. |

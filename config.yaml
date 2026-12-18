@@ -40,7 +40,7 @@ read_length: 150
 # both runtime and the false-positive rate steeply; below ~15 aa short-read
 # RNA-seq cannot say anything useful.
 min_aa: 20
-max_aa: 100
+max_aa: 150
 require_atg_start: true
 
 # PSAURON in-frame coding-potential cutoff used by TD2.Predict.
@@ -95,8 +95,16 @@ phylocsf_bw: ""
 # ------------------------------------------------------------ quantification -
 # Primary output: integer counts over candidate CDS blocks from genomic BAMs.
 counts_restrict_to_candidates: true
-# Transcript-level context with Salmon (host transcript abundance).
-quantify_transcripts: true
+
+# Host-transcript abundance per candidate is always produced, pivoted from the
+# StringTie -e tables the expression filter already computes, so it costs
+# nothing extra: results/<cohort>.microprotein_host_tpm.tsv.
+
+# Salmon transcript quantification. Nothing in this workflow consumes it, so
+# it is only worth its compute (a decoy-aware index over the transcriptome
+# plus the genome, then one job per sample) if you want formal
+# transcript-level differential expression as a separate analysis.
+quantify_transcripts: false
 salmon_use_decoys: true
 salmon_kmer: 31
 

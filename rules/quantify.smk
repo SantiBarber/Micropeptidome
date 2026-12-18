@@ -150,8 +150,63 @@ rule deseq_inputs:
         """
 
 
+rule transcript_context_matrices:
+    """Host-transcript abundance per candidate, from the StringTie -e tables.
+
+    `stringtie -e` already quantifies every merged transcript in every sample
+    because the transcriptome filter needs it, so this is a pivot of numbers
+    that are paid for regardless. It answers the question that decides how to
+    read any candidate's counts: how abundant is the transcript carrying it?
+    """
+    input:
+        abundances=all_sample_abundances,
+        support=transcript_support_table(),
+        candidates=candidate_table(),
+        script=_repo_path("scripts/transcript_context_matrix.py"),
+    output:
+        transcript_tpm=transcript_tpm_matrix(),
+        host_tpm=host_tpm_matrix(),
+    threads: 1
+    resources:
+        mem_mb=int(config.get("mem_transcript_context_mb", 16000)),
+        runtime=120,
+    params:
+        restrict=(
+            "--restrict_to_candidates"
+            if bool(config.get("counts_restrict_to_candidates", True))
+            else ""
+        ),
+    log:
+        f"{RESULTS_DIR}/{COHORT}.transcript_context.log",
+    conda:
+        "../envs/pydata.yaml"
+    shell:
+        r"""
+        set -euo pipefail
+        mkdir -p "$(dirname "{output.host_tpm}")"
+
+        python "{input.script}" \
+          --abundance {input.abundances:q} \
+          --support "{input.support}" \
+          --candidates "{input.candidates}" \
+          {params.restrict} \
+          --out_transcript_tpm "{output.transcript_tpm}" \
+          --out_host_tpm "{output.host_tpm}" \
+          > "{log}" 2>&1
+
+        test -s "{output.transcript_tpm}"
+        test -s "{output.host_tpm}"
+        """
+
+
 # --------------------------------------------------------------------------
-# Transcript-level context (optional)
+# Salmon transcript quantification (optional, off by default)
+#
+# Nothing downstream consumes this: host-transcript context comes from the
+# StringTie pivot above, at no extra compute. Salmon earns its cost only if
+# you want formal transcript-level differential expression as a separate
+# analysis, where estimated counts and effective lengths matter. Enable with
+# quantify_transcripts: true.
 # --------------------------------------------------------------------------
 
 if QUANTIFY_TRANSCRIPTS:
