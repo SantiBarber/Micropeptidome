@@ -111,7 +111,9 @@ def main() -> None:
     csv_files = sorted(
         p
         for p in glob.glob(os.path.join(args.workdir, "**", "*.csv"), recursive=True)
-        if "redundant" not in os.path.basename(p)
+        if not any(
+            tag in os.path.basename(p) for tag in ("redundant", "novel")
+        )
     )
     if not csv_files:
         raise SystemExit(f"TIS Transformer produced no CSV output under {args.workdir}")

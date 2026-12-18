@@ -17,12 +17,13 @@ genome_gtf: "/storage/scratch01/groups/md/microproteins/Microproteins_pipeline/g
 swissprot_fa: "/storage/scratch01/groups/md/microproteins/Microproteins_pipeline/human_proteome.faa"
 
 # GENCODE Ribo-seq ORF catalogue, BED12 on GRCh38. Published translation
-# evidence, which is what stands in for the Ribo-seq this project does not
-# have. Download (Phase 2, GENCODE v45):
-#   wget https://ftp.ebi.ac.uk/pub/databases/gencode/riboseq_orfs/phase2/Ribo-seq_ORFs.primary.bed
-# "comprehensive" (28,359 ORFs) is also available and is more inclusive than
-# "primary" (10,127). Leave empty to skip this layer.
-riboseq_orf_bed: ""
+# evidence: this is what stands in for the Ribo-seq this project does not
+# have, and it is what defines tier 1. Already downloaded to ../references/
+# (see the README.txt there). Use the Phase 2 *comprehensive* file: it holds
+# 14,179 ORFs in the 20-100 aa window, against 6,136 in Phase 1 and only
+# 3,401 in Phase 2 primary. Leave empty to skip the layer, in which case no
+# candidate can reach tier 1.
+riboseq_orf_bed: "/storage/scratch01/groups/md/microproteins/Microproteins_pipeline/references/Ribo-seq_ORFs.phase2.comprehensive.bed"
 
 # Optional per-sample clinical/phenotype table, joined into the DESeq2 inputs.
 # Keep real patient data out of the repository: point this at a path outside it.

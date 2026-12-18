@@ -1,8 +1,9 @@
 """STAR genome index and alignment.
 
-The index is checked against the STAR binary that will read it: a mismatch
-between the STAR version used to build an index and the one used to align is
-a silent, common failure on shared clusters.
+A reused index is checked against the genome and annotation this run is
+configured with. Reusing an index built from different reference files is a
+quiet and expensive mistake on a shared cluster, and STAR records what it was
+built from, so it can be caught before any alignment starts.
 """
 
 STAR_INDEX_MARKER = f"{STAR_INDEX_DIR}/SA"
@@ -36,6 +37,65 @@ if USE_PREBUILT_STAR_INDEX:
                     "Prebuilt STAR index is incomplete. Missing in "
                     f"{STAR_INDEX_DIR}: {', '.join(missing)}"
                 )
+
+            # The real risk with a reused index is not the STAR version, which
+            # STAR itself refuses, but an index built from a different genome
+            # or annotation than the rest of the run uses. STAR records both
+            # in genomeParameters.txt, so check them.
+            params_file = Path(STAR_INDEX_DIR, "genomeParameters.txt")
+            text = params_file.read_text(errors="replace")
+
+            index_fasta = ""
+            for line in text.splitlines():
+                if line.startswith("genomeFastaFiles"):
+                    index_fasta = line.split("\t", 1)[-1].strip()
+                    break
+
+            index_gtf = ""
+            marker = "--sjdbGTFfile"
+            if marker in text:
+                tail = text.split(marker, 1)[1].split()
+                if tail:
+                    index_gtf = tail[0]
+
+            def same_file(a: str, b: str) -> bool:
+                if not a or not b:
+                    return True  # nothing recorded; nothing to contradict
+                return Path(a).resolve() == Path(b).resolve()
+
+            problems = []
+            if not same_file(index_fasta.split()[0] if index_fasta else "", config["genome_fa"]):
+                problems.append(
+                    f"  genome FASTA: index built from {index_fasta.strip()}\n"
+                    f"                config says    {config['genome_fa']}"
+                )
+            if not same_file(index_gtf, config["genome_gtf"]):
+                problems.append(
+                    f"  annotation:   index built from {index_gtf}\n"
+                    f"                config says    {config['genome_gtf']}"
+                )
+            if problems:
+                raise ValueError(
+                    "The prebuilt STAR index was built from different reference "
+                    "files than this run is configured to use:\n"
+                    + "\n".join(problems)
+                    + "\n\nCoordinates would not be comparable across the workflow. "
+                    "Either point star_index_dir at a matching index, or set "
+                    "use_prebuilt_star_index: false to rebuild one."
+                )
+
+            version = next(
+                (
+                    line.split("\t", 1)[-1].strip()
+                    for line in text.splitlines()
+                    if line.startswith("versionGenome")
+                ),
+                "unknown",
+            )
+            print(
+                f"[star] using prebuilt index {STAR_INDEX_DIR} "
+                f"(genome format version {version}); reference files match config."
+            )
 
 else:
 
@@ -101,14 +161,6 @@ rule star_align:
         r"""
         set -euo pipefail
         mkdir -p "{STAR_DIR}/{wildcards.sample}"
-
-        # Refuse to align against an index built by a different STAR release.
-        index_version="$(awk '$1=="versionGenome"{{print $2}}' \
-          "{params.index_dir}/genomeParameters.txt" 2>/dev/null || true)"
-        if [ -z "${{index_version:-}}" ]; then
-          echo "Could not read versionGenome from {params.index_dir}/genomeParameters.txt" >&2
-          exit 1
-        fi
 
         STAR \
           --runThreadN {threads} \

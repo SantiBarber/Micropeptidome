@@ -111,17 +111,33 @@ wget -O human_proteome.faa \
   "https://rest.uniprot.org/uniprotkb/stream?query=organism_id:9606+AND+reviewed:true&format=fasta"
 ```
 
-GENCODE Ribo-seq ORF catalogue — **get this one.** It is the only measured
-translation evidence available without running Ribo-seq, and it is what
-tier 1 is built from. GRCh38 coordinates, so it works with any GENCODE
-release.
+GENCODE Ribo-seq ORF catalogue. This is the only measured translation
+evidence available without running Ribo-seq, and it is what tier 1 is built
+from. Coordinates are GRCh38, so it works with any GENCODE release.
+
+**Already downloaded** to `../references/`, with provenance in
+`references/README.txt`, and `config.yaml` already points at it. To fetch it
+elsewhere:
 
 ```bash
-# Phase 2, GENCODE v45: 10,127 ORFs
-wget https://ftp.ebi.ac.uk/pub/databases/gencode/riboseq_orfs/phase2/Ribo-seq_ORFs.primary.bed
-# or the more inclusive set: 28,359 ORFs
 wget https://ftp.ebi.ac.uk/pub/databases/gencode/riboseq_orfs/phase2/Ribo-seq_ORFs.comprehensive.bed
 ```
+
+**Use the Phase 2 comprehensive file.** Phase 2 is not simply a larger
+Phase 1: it drops Phase 1's "16 aa or longer" rule, so its median entry is
+13 aa and 47% of it is shorter than 16 aa, down to 2 aa. Entries that short
+cannot match a 20-100 aa candidate. What matters is how many entries fall
+inside the window this workflow searches:
+
+| File | ORFs | In the 20-100 aa window |
+|---|---|---|
+| `Ribo-seq_ORFs.comprehensive.bed` (Phase 2, v45) | 28,359 | **14,179** |
+| `Ribo-seq_ORFs.all.bed` (Phase 1, v35) | 7,264 | 6,136 |
+| `Ribo-seq_ORFs.primary.bed` (Phase 2, v45) | 10,127 | 3,401 |
+
+Phase 2 comprehensive already contains 99% of Phase 1's in-window entries
+(all but 139), so there is no reason to combine them. Never combine Phase 2
+primary with comprehensive: primary is a strict subset.
 
 Point `riboseq_orf_bed` at the file. Leave it empty to skip the layer, in
 which case no candidate can reach tier 1.
@@ -248,10 +264,16 @@ first, so changing `min_aa` does take effect.
 
 Verified: coordinate mapping and frame logic (unit tests on both strands,
 multi-exon, checked by independent translation), the classifier against
-hand-built cases for every category, Ribo-seq catalogue matching in all four
-modes, the expression filter, collapsing, the count matrix and the R
-bundling, TD2 flag behaviour, and the Snakemake DAG under three
-configurations.
+hand-built cases for every category, the expression filter, collapsing, the
+count matrix and the R bundling, TD2 flag behaviour, and the Snakemake DAG
+under three configurations.
+
+Verified against real reference data: Ribo-seq catalogue matching, run on
+the real 28,359-ORF Phase 2 file with 493 queries built from real catalogue
+entries (492 as expected; the one difference was a trimmed decoy that
+coincides with another genuine catalogue entry, which is correct); and the
+prebuilt STAR index check, which confirms the existing Liver index was built
+from the genome and annotation this config uses.
 
 Not yet run end to end on real data. The PhyloCSF layer is untested because
 the tracks are not on this cluster. TIS Transformer's output column names

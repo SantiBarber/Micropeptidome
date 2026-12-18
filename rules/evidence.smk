@@ -97,11 +97,14 @@ rule classify_orfs:
         r"""
         set -euo pipefail
 
-        # Same-strand overlaps between candidate CDS blocks and reference features.
+        # Same-strand overlaps between candidate CDS blocks and reference
+        # features. bedtools exits 0 with an empty file when nothing overlaps,
+        # so a non-zero exit is a real error and must not be swallowed: that
+        # would silently classify every candidate as intergenic.
         bedtools intersect -s -wo \
           -a "{input.orf_bed}" \
           -b "{input.ref_bed}" \
-          > "{params.overlaps}" || true
+          > "{params.overlaps}"
 
         python "{input.script}" \
           --overlaps "{params.overlaps}" \
