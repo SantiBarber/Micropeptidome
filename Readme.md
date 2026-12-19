@@ -51,6 +51,48 @@ FASTQ (paired)
   -> StringTie pivot          host-transcript abundance per candidate
 ```
 
+### Read preprocessing
+
+[fastp](https://github.com/OpenGene/fastp) is the first step on every
+sample. It is a single C++ program that does in one pass over the FASTQ what
+Trim Galore needed cutadapt plus FastQC for, and it writes a machine-readable
+report as it goes, so read QC is part of the workflow rather than a manual
+side step.
+
+On each pair of FASTQs it:
+
+| Flag | What it does |
+|---|---|
+| `--detect_adapter_for_pe` | Infers the adapter from read-pair overlap instead of being told. Both TruSeq ends are found automatically; nothing is hard-coded, so a library prepped with a different kit needs no config change. |
+| `--trim_poly_g` | Removes poly-G tails. On two-colour instruments (NovaSeq, NextSeq) "no signal" is read as G, so a read running off the end of a fragment ends in a run of Gs that will not align. |
+| `--cut_front --cut_tail --cut_mean_quality 20` | Slides a window in from each end and cuts while the mean quality is under Q20. Ends are where base calls decay. |
+| `--length_required 36` | Drops reads left too short to place uniquely in the genome. |
+
+It then writes `trimmed/<sample>/`, plus `qc/fastp/<sample>.fastp.json` for
+MultiQC and `qc/fastp/<sample>.fastp.html` to read directly. Tunable through
+`fastp_min_quality`, `fastp_min_read_length` and `fastp_extra`.
+
+**What to look at in the report.** The summary table at the top is most of
+the value:
+
+- *mean length before / after filtering* — tells you the actual read length
+  of the library, which is worth confirming rather than assuming. It is the
+  average, so a 2x101 run reports 100.
+- *duplication rate* — 20-30% is ordinary for deep bulk RNA-seq; much higher
+  suggests a low-complexity library.
+- *Q20 / Q30 bases* — expect above 95% and 90%.
+- *reads passed filters* — should be well over 95%. A low value with a high
+  "reads too short" count means heavy adapter read-through, i.e. fragments
+  shorter than the read length.
+- *detected adapters* and *insert size peak* — confirm the library is what
+  you think it is.
+
+fastp will not tell you about rRNA content, strandedness or mapping rate.
+Those come from STAR, and both appear in the MultiQC report at
+`qc/multiqc_report.html`, which depends only on fastp and STAR and so is
+readable long before the run finishes. It is the first checkpoint worth
+opening on any new cohort.
+
 ### Evidence layers
 
 | Layer | What it is | Role |
@@ -263,6 +305,28 @@ change is the triage burden, since every extra ORF called in 100-150 aa
 arrives with the same thin support as before. That range also sits above the
 conventional microprotein definition, so a hit there needs an argument for
 why it counts. Set it to 150 deliberately, not by default.
+
+**Read length and the STAR index.** `read_length` exists for one purpose:
+the STAR index is built with `--sjdbOverhang` set to `read_length - 1`. That
+value is how much genomic sequence STAR keeps flanking each annotated splice
+junction, so it decides how much anchor a junction-spanning read has to work
+with. Set it to the library's actual read length, which fastp reports as
+*mean length before filtering* — check it rather than assume it, since "150
+bp" on a sample sheet and 2x101 in the FASTQs are both common.
+
+Getting it too small is the damaging direction: reads lose anchor sequence
+and spliced alignments are missed. Too large costs index size and little
+else, and STAR's own manual notes that the default of 100 performs about as
+well as the ideal value in most cases. So an index built for longer reads
+than you have is usable, not broken, and does not justify stopping a run in
+progress. Rebuild it at the next convenient point instead.
+
+This matters more here than in a standard RNA-seq workflow, because the
+candidate set is built from assembled transcript structures. Junction
+evidence is what StringTie uses to resolve isoforms, and a novel isoform
+that fails to assemble is a microprotein that never gets called. Shorter
+reads lower that ceiling on their own; a mismatched index should not lower
+it further.
 
 **Expression filter.** A merged transcript enters ORF calling only if it
 reaches `min_tx_tpm` (1.0) in `min_tx_samples` samples (default: 20% of the
