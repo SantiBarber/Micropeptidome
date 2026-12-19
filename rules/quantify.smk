@@ -133,7 +133,7 @@ rule deseq_inputs:
     log:
         f"{RESULTS_DIR}/{COHORT}.deseq_inputs.log",
     conda:
-        "../envs/rstats.yaml"
+        "../envs/r-base.yaml"
     shell:
         r"""
         set -euo pipefail

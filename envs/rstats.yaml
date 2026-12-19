@@ -6,3 +6,8 @@ dependencies:
   - r-base=4.3
   - bioconductor-tximport
   - bioconductor-summarizedexperiment
+
+# NOTE: only used by the tximport rule, which exists only when
+# quantify_transcripts: true. bioconductor-genomeinfodbdata (pulled in by
+# summarizedexperiment) currently fails its post-link script on this cluster,
+# so this environment will need fixing before the Salmon path can run.

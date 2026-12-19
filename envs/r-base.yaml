@@ -1,0 +1,10 @@
+name: micropeptidome-r-base
+channels:
+  - conda-forge
+dependencies:
+  # make_deseq_inputs.R uses base R and stats only. Deliberately kept free of
+  # Bioconductor: pulling in SummarizedExperiment drags in
+  # bioconductor-genomeinfodbdata, whose post-link script is broken in current
+  # bioconda builds and fails environment creation. The RDS this writes is a
+  # plain list, so whatever R you later load DESeq2 with can read it.
+  - r-base=4.3
