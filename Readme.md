@@ -89,7 +89,7 @@ the value:
 
 fastp will not tell you about rRNA content, strandedness or mapping rate.
 Those come from STAR, and both appear in the MultiQC report at
-`qc/multiqc_report.html`, which depends only on fastp and STAR and so is
+`qc/<cohort>.multiqc.html`, which depends only on fastp and STAR and so is
 readable long before the run finishes. It is the first checkpoint worth
 opening on any new cohort.
 
