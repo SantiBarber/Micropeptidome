@@ -33,7 +33,10 @@ metadata_sample_column: "sample_id"
 # ------------------------------------------------------------- library -----
 # "reverse" = dUTP / Illumina stranded mRNA (StringTie --rf, featureCounts -s 2).
 strandedness: "reverse"
-read_length: 150
+# The library's actual read length, which sets the STAR index --sjdbOverhang
+# (read_length - 1). Read it off fastp's "mean length before filtering"
+# rather than the sample sheet: the OBECAN liver cohort is 2x101, not 150.
+read_length: 100
 
 # ------------------------------------------------- microprotein definition --
 # Microproteins/SEPs are conventionally < 100 aa. Lowering min_aa increases

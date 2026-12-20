@@ -1,0 +1,34 @@
+# Builds a STAR index matched to the OBECAN cohorts' real read length.
+#
+# The index at ../Liver/star_index was built with --sjdbOverhang 149, i.e. for
+# 150 bp reads. The libraries are 2x101, so the correct value is 99. A too-large
+# overhang costs index size rather than sensitivity, which is why the Liver
+# pilot was allowed to finish on the old index rather than being restarted.
+#
+# Builds to a NEW directory: ../Liver/star_index is still referenced by
+# config.yaml and by config/Liver_pilot.yaml, and overwriting it in place would
+# strand any re-run of the pilot. Repoint star_index_dir once this verifies.
+#
+# Index only -- target the rule's own output rather than running the workflow:
+#
+#   sbatch rebuild_star_index.sbatch
+#
+# Values not set here come from config.yaml.
+
+cohort: "star_index_rebuild"
+
+# use_prebuilt_star_index: false puts star_genome_index into the DAG; it reads
+# genome_fa and genome_gtf from config.yaml, so the new index is built from
+# exactly the references the workflow already uses.
+use_prebuilt_star_index: false
+star_index_dir: "/storage/scratch01/groups/md/microproteins/Microproteins_pipeline/references/star_index_gencode_v38_sjdb99"
+
+# sjdbOverhang = read_length - 1 = 99. Stated explicitly so this config builds
+# the intended index even if config.yaml later changes.
+read_length: 100
+
+# Only the index is being built, but the Snakefile still needs these to resolve
+# a DAG. outdir holds nothing but the build log.
+units_csv: "/storage/scratch01/groups/md/microproteins/Microproteins_pipeline/Liver_RibSeq/units_liver_pilot.csv"
+outdir: "/storage/scratch01/groups/md/microproteins/Microproteins_pipeline/references/index_build"
+sample_metadata_csv: ""
