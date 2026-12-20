@@ -3,7 +3,7 @@
 Candidate microprotein discovery and quantification from paired-end bulk
 RNA-seq, without Ribo-seq.
 
-Input: FASTQ pairs listed in `units.csv`.
+Input: FASTQ pairs listed in a units CSV.
 Output: a raw integer count matrix over candidate microproteins, plus an
 evidence table saying why each candidate is there.
 
@@ -193,8 +193,10 @@ Edit `config.yaml`, or keep one file per tissue and pass it on the command
 line. Set at minimum: `cohort`, `units_csv`, `outdir`, `genome_fa`,
 `genome_gtf`, `swissprot_fa`, `strandedness`.
 
-`units.csv` lists the FASTQ pairs. Sample names become the count matrix
-columns.
+The units CSV lists the FASTQ pairs, one per row; sample names become the
+count matrix columns. `units.template.csv` shows the expected shape. Keep the
+real one beside the cohort's data rather than in the repository, the way
+`config/Liver_pilot.yaml` points at `Liver_RibSeq/units_liver_pilot.csv`.
 
 **Patient data:** keep `sample_metadata_csv` pointed outside the repository.
 `SampleMetadata.template.csv` shows the expected shape; the real file is
