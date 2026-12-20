@@ -96,7 +96,7 @@ def main() -> None:
     ap.add_argument("--gff3", required=True)
     ap.add_argument("--cds", required=True)
     ap.add_argument("--min_aa", type=int, default=20)
-    ap.add_argument("--max_aa", type=int, default=100)
+    ap.add_argument("--max_aa", type=int, default=150)
     ap.add_argument("--require_atg", action="store_true")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()

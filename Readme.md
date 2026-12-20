@@ -290,21 +290,27 @@ are genuinely better than StringTie's TPMs. It then writes
 
 ## Choices worth knowing about
 
-**Length window.** `min_aa: 20`, `max_aa: 100`. Microproteins are
-conventionally under 100 aa. Lowering `min_aa` raises runtime and the
+**Length window.** `min_aa: 20`, `max_aa: 150`. Microproteins are
+conventionally under 100 aa, but 150 is the bound the recent literature
+works to, and the one ShortStop's Swiss-Prot training set was built on, so
+the window runs to 150 and the conventional cut is left as something to
+filter on rather than a wall. Lowering `min_aa` raises runtime and the
 false-positive rate steeply; below about 15 aa short-read RNA-seq has little
 to say. TD2 reports `len:` including the stop codon position, while the
 filter here uses true peptide length, so the two differ by one.
 
-Raising `max_aa` to 150 is a defensible variant, but it buys little
-evidence. The Ribo-seq catalogue is the only independent support this
-workflow has, and it holds **14,179** entries between 20 and 100 aa against
-**14,897** between 20 and 150 aa: widening the window makes roughly 700 more
-entries matchable, a 5% gain on the layer that decides tier 1. What it does
-change is the triage burden, since every extra ORF called in 100-150 aa
-arrives with the same thin support as before. That range also sits above the
-conventional microprotein definition, so a hit there needs an argument for
-why it counts. Set it to 150 deliberately, not by default.
+Be clear about what the extra 50 aa buys, which is little evidence. The
+Ribo-seq catalogue is the only independent support this workflow has, and it
+holds **14,179** entries between 20 and 100 aa against **14,897** between 20
+and 150 aa: widening the window makes roughly 700 more entries matchable, a
+5% gain on the layer that decides tier 1. What it does change is the triage
+burden, since every extra ORF called in 100-150 aa arrives with the same thin
+support as before, and that range sits above the conventional microprotein
+definition, so a hit there needs an argument for why it counts. The reach is
+worth having and the evidence is not improved by it; those are separate
+things. `aa_len` is a column in the candidate table, so narrowing back to 100
+is a filter on the output rather than a re-run -- set `max_aa: 100` if the
+extra candidates are not earning their keep.
 
 **Read length and the STAR index.** `read_length` exists for one purpose:
 the STAR index is built with `--sjdbOverhang` set to `read_length - 1`. That

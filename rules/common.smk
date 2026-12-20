@@ -74,7 +74,7 @@ if STAR_TWOPASS not in {"none", "basic"}:
 STAR_TWOPASS_MODE = "Basic" if STAR_TWOPASS == "basic" else "None"
 
 MIN_AA = int(config.get("min_aa", 20))
-MAX_AA = int(config.get("max_aa", 100))
+MAX_AA = int(config.get("max_aa", 150))
 if MIN_AA < 2 or MAX_AA < MIN_AA:
     raise ValueError(f"Invalid min_aa/max_aa: {MIN_AA}/{MAX_AA}")
 
