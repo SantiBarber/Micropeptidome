@@ -19,7 +19,14 @@ metadata_sample_column: "sample_id"
 
 # Reuse the index already built from the configured genome and annotation;
 # validate_prebuilt_star_index checks that it really was.
-star_index_dir: "/storage/scratch01/groups/md/microproteins/Microproteins_pipeline/Liver/star_index"
+# Built with --sjdbOverhang 99 to match the cohort's 2x101 reads; see
+# config/star_index_rebuild.yaml. The earlier index under Liver/star_index
+# was built for 150 bp reads and is left on disk, not deleted.
+# The pilot's results on disk came from that older index. Re-running this
+# config now redoes alignment and everything downstream, which is the point:
+# the pilot should test what the full run will use. Those results stay valid
+# either way -- a too-large sjdbOverhang costs index size, not sensitivity.
+star_index_dir: "/storage/scratch01/groups/md/microproteins/Microproteins_pipeline/references/star_index_gencode_v38_sjdb99"
 use_prebuilt_star_index: true
 
 # TIS Transformer is the slowest evidence layer and the one least likely to

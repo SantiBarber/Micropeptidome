@@ -119,7 +119,10 @@ salmon_kmer: 31
 
 # ------------------------------------------------------------------- STAR ---
 use_prebuilt_star_index: true
-star_index_dir: "/storage/scratch01/groups/md/microproteins/Microproteins_pipeline/Liver/star_index"
+# Built with --sjdbOverhang 99 to match the cohort's 2x101 reads; see
+# config/star_index_rebuild.yaml. The earlier index under Liver/star_index
+# was built for 150 bp reads and is left on disk, not deleted.
+star_index_dir: "/storage/scratch01/groups/md/microproteins/Microproteins_pipeline/references/star_index_gencode_v38_sjdb99"
 star_twopass_mode: "basic"
 
 # ------------------------------------------------------- resources (SLURM) --
