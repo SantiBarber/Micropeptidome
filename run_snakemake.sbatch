@@ -28,7 +28,14 @@ if [[ ! -f "$CONFIG" ]]; then
   echo "No such config: $CONFIG" >&2
   exit 2
 fi
+shift
+# Anything after the config is passed straight to snakemake, for the
+# occasional one-off: --rerun-triggers mtime, --until <rule>, a target.
+EXTRA=("$@")
 echo "Using cohort config: $CONFIG"
+if [[ ${#EXTRA[@]} -gt 0 ]]; then
+  echo "Extra snakemake args: ${EXTRA[*]}"
+fi
 
 # Snakemake 7.x uses --slurm; 8.x needs --executor slurm plus the
 # snakemake-executor-plugin-slurm package.
@@ -41,4 +48,5 @@ snakemake \
   -j 32 \
   --rerun-incomplete \
   --latency-wait 60 \
-  --printshellcmds
+  --printshellcmds \
+  "${EXTRA[@]}"

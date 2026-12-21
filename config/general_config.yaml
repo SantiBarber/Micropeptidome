@@ -13,22 +13,24 @@
 # when a tissue genuinely differs.
 
 # ------------------------------------------------------------- references ---
-# Every input except the FASTQs lives in ../references/.
+# Every input except the FASTQs lives in ../references/, and these paths name
+# the real files there.
 #
-# NOTE ON THESE THREE PATHS. The files themselves are in ../references/; the
-# paths below name the old top-level locations, which are now symlinks into
-# it, and they resolve to the same files. Do not repoint them to
-# ../references/ while a run is in flight. The path string is one of
-# Snakemake's rerun triggers, so changing it marks validate_prebuilt_star_index
-# stale and re-runs every alignment downstream of it -- measured on the live
-# Visceral run as 113 pending jobs becoming 297. Flip both to ../references/
-# when no cohort is mid-run, and delete the symlinks then.
-genome_fa: "/storage/scratch01/groups/md/microproteins/Microproteins_pipeline/GRCh38.primary_assembly.genome.fa"
-genome_gtf: "/storage/scratch01/groups/md/microproteins/Microproteins_pipeline/gencode.v38.primary_assembly.annotation.gtf"
+# They briefly named symlinks at the top level instead, to dodge a rerun
+# trigger while the Visceral run was in flight. The symlinks were later tidied
+# away, and stringtie_merge failed on a missing genome_gtf after all 91
+# assemblies had finished. Name real files here; a config that depends on a
+# symlink to stay alive is a config that breaks quietly.
+#
+# Changing one of these strings -- even to another path naming the same file
+# -- marks validate_prebuilt_star_index stale and re-runs every alignment
+# below it. Change them only when nothing is mid-run.
+genome_fa: "/storage/scratch01/groups/md/microproteins/Microproteins_pipeline/references/GRCh38.primary_assembly.genome.fa"
+genome_gtf: "/storage/scratch01/groups/md/microproteins/Microproteins_pipeline/references/gencode.v38.primary_assembly.annotation.gtf"
 
 # Reviewed human proteome (UniProt SwissProt). Used to recognise candidates
 # that are really fragments or isoforms of proteins already known.
-swissprot_fa: "/storage/scratch01/groups/md/microproteins/Microproteins_pipeline/human_proteome.faa"
+swissprot_fa: "/storage/scratch01/groups/md/microproteins/Microproteins_pipeline/references/human_proteome.faa"
 
 # GENCODE Ribo-seq ORF catalogue, BED12 on GRCh38. Published translation
 # evidence: this is what stands in for the Ribo-seq this project does not
