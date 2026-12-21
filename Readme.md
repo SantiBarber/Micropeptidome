@@ -417,13 +417,36 @@ are read defensively; the first real run will confirm them.
 | Pinned tool versions | v1 installed ShortStop from GitHub HEAD and TD2 unpinned, so runs were not reproducible. |
 | `SampleMetadata.csv` untracked | It held per-patient clinical data in a public repository. See below. |
 
----
+## Possible future changes
 
-## Note on the repository history
+**An expression requirement for tier 2.** Expression enters candidate calling
+in exactly one place: `filter_transcriptome` keeps a merged transcript only if
+it reaches `min_tx_tpm` in `min_tx_samples` samples. After that gate, the tier
+is a statement about translation evidence alone -- Ribo-seq match for tier 1,
+coding-potential models plus initiation context or conservation for tier 2.
+Nothing downstream asks again how well the host transcript is expressed.
 
-`SampleMetadata.csv` (BMI, diabetes, fibrosis, steatosis, age, sex per
-patient) was committed to this repository and is still in its git history on
-earlier branches. Removing it here stops it spreading further but does not
-erase it. Check this against your data agreement and your institution's
-rules; purging history and rotating the repository's visibility is a
-decision for you, not something this branch does.
+That separation is deliberate. Host abundance is not evidence of translation:
+in the Liver pilot the correlation between log host transcript TPM and log
+candidate counts was 0.54, and the four highest-count candidates in the whole
+matrix were small ORFs inside ALB, FGB and the mitochondrial genome. Feeding
+expression into the tier would promote exactly those artefacts rather than
+flag them, which is why `host_transcript_tpm`, `host_transcript_n_samples`
+and the per-sample host TPM matrix are carried alongside the tier instead of
+folded into it.
+
+The cost is that tier 2 can be reached on a thinly expressed host. In the
+10-sample pilot the gate resolved to 1 TPM in 2 samples, and 7,256 tier 2
+candidates sat on transcripts expressed in three samples or fewer. Tier 1 is
+unaffected, since a catalogue match does not depend on how well the locus is
+expressed here.
+
+Most of this resolves itself with cohort size, because `min_tx_samples: 0`
+means 20% of the cohort with a floor of 2: lenient at 10 samples, 19 samples
+at 91. The change worth considering is adding a host-expression term to the
+tier 2 condition in `scripts/build_candidate_table.py`, so that tier 2 means
+what readers will assume it means -- predicted, and expressed in a reasonable
+share of the cohort -- rather than leaving it as a column they have to know to
+check. It is a few lines, it would not touch tier 1, and the columns needed are
+already in the table.
+
