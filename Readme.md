@@ -233,7 +233,20 @@ Change them only when nothing is mid-run.
 
 ---
 
+## Dry run
+
+use either '--dry-run, --dryrun, -n'
+
+```bash
+source ~/miniconda3/etc/profile.d/conda.sh && conda activate snakemake
+cd /storage/scratch01/groups/md/microproteins/Microproteins_pipeline/Micropeptidome
+
+snakemake --configfile config/Liver.yaml --dry-run --quiet
+```
+
 ## Run
+
+To run, use whichever config we want and run 
 
 ```bash
 sbatch run_snakemake.sbatch config/Liver.yaml
@@ -243,10 +256,10 @@ or directly:
 
 ```bash
 snakemake --configfile config/Liver.yaml --use-conda --slurm -j 32 \
-  --conda-prefix ~/conda_envs --rerun-incomplete --latency-wait 60
+  --conda-prefix ~/conda_envs --latency-wait 60 --rerun-incomplete
 ```
 
-Check the plan first with `-n`. Environments are built on the first run.
+Environments are built on the first run.
 
 ---
 
