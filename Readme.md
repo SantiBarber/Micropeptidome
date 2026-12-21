@@ -442,7 +442,7 @@ unaffected, since a catalogue match does not depend on how well the locus is
 expressed here.
 
 Most of this resolves itself with cohort size, because `min_tx_samples: 0`
-means 20% of the cohort with a floor of 2: lenient at 10 samples, 19 samples
+means 20% of the cohort with a floor of 2: lenient at 10 samples, 18 samples
 at 91. The change worth considering is adding a host-expression term to the
 tier 2 condition in `scripts/build_candidate_table.py`, so that tier 2 means
 what readers will assume it means -- predicted, and expressed in a reasonable

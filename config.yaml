@@ -6,7 +6,7 @@
 
 # ---------------------------------------------------------------- inputs ---
 cohort: "Subcutaneous"
-units_csv: "/storage/scratch01/groups/md/microproteins/Microproteins_pipeline/Subcutaneous/units_subc.csv"
+units_csv: "/storage/scratch01/groups/md/microproteins/Microproteins_pipeline/references/units_subc.csv"
 outdir: "/storage/scratch01/groups/md/microproteins/Microproteins_pipeline/Subcutaneous"
 
 genome_fa: "/storage/scratch01/groups/md/microproteins/Microproteins_pipeline/GRCh38.primary_assembly.genome.fa"

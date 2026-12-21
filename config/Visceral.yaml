@@ -1,12 +1,12 @@
 # Per-tissue overrides. Values not set here come from config.yaml.
 #   snakemake --configfile config/Visceral.yaml ...
 cohort: "Visceral"
-units_csv: "/storage/scratch01/groups/md/microproteins/Microproteins_pipeline/Visceral/units_visceral.csv"
+units_csv: "/storage/scratch01/groups/md/microproteins/Microproteins_pipeline/references/units_visceral.csv"
 outdir: "/storage/scratch01/groups/md/microproteins/Microproteins_pipeline/Visceral"
 
 # Keep patient data outside the repository.
 sample_metadata_csv: ""
 
 # Shared across tissues so candidates are comparable between them.
-star_index_dir: "/storage/scratch01/groups/md/microproteins/Microproteins_pipeline/Liver/star_index"
+star_index_dir: "/storage/scratch01/groups/md/microproteins/Microproteins_pipeline/references/star_index_gencode_v38_sjdb99"
 use_prebuilt_star_index: true
