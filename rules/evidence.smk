@@ -256,6 +256,12 @@ if RUN_TIS_TRANSFORMER:
             set -euo pipefail
             mkdir -p "{params.workdir}"
 
+            # The conda-forge pandas and torch wheels need GLIBCXX_3.4.29,
+            # which neither /lib64/libstdc++.so.6 nor the OHPC gcc 9.3.0 copy
+            # on LD_LIBRARY_PATH provides; the env ships its own, so put it
+            # first. Without this the import fails before any work starts.
+            export LD_LIBRARY_PATH="${{CONDA_PREFIX}}/lib:${{LD_LIBRARY_PATH:-}}"
+
             python "{input.script}" \
               --transcriptome_fa "{input.fa}" \
               --orfs "{input.orfs}" \
