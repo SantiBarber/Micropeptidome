@@ -322,7 +322,7 @@ counts: test with the count matrix, interpret with this one.
 ### Salmon
 
 Off by default (`quantify_transcripts: false`). Nothing in the workflow
-consumes its output: host context comes from the StringTie pivot above at no
+consumes its output: host gene counts come from the StringTie pivot above at no
 extra cost, so a decoy-aware index over the transcriptome plus the genome,
 and one quantification job per sample, would buy a file the pipeline never
 reads. Turn it on only for a separate transcript-level differential
@@ -343,7 +343,7 @@ false-positive rate steeply; below about 15 aa short-read RNA-seq has little
 to say. TD2 reports `len:` including the stop codon position, while the
 filter here uses true peptide length, so the two differ by one.
 
-Be clear about what the extra 50 aa buys, which is little evidence. The
+The extra 50 aa buys, which is little evidence:
 Ribo-seq catalogue is the only independent support this workflow has, and it
 holds **14,179** entries between 20 and 100 aa against **14,897** between 20
 and 150 aa: widening the window makes roughly 700 more entries matchable, a
