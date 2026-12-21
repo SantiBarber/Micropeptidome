@@ -32,7 +32,16 @@ import csv
 import re
 from pathlib import Path
 
-configfile: "config/general_config.yaml"
+# Settings shared by every cohort. Resolved against the Snakefile's own
+# directory, not the working directory: a bare "config/general_config.yaml"
+# is looked up relative to wherever snakemake was invoked from, and if it is
+# not there Snakemake loads nothing and the run fails later complaining that
+# the file does not define keys it does in fact define.
+#
+# The cohort itself -- name, units, outdir, metadata -- comes from
+# config/<Cohort>.yaml, passed with --configfile, which is merged over this
+# key by key.
+configfile: str(Path(workflow.basedir) / "config" / "general_config.yaml")
 
 
 include: "rules/common.smk"
