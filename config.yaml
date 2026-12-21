@@ -5,9 +5,12 @@
 # Everything below can be overridden per tissue.
 
 # ---------------------------------------------------------------- inputs ---
+# These three are a fallback only. Always pass a cohort config, which
+# overrides all of them; they are kept in step with config/Subcutaneous.yaml
+# so that a bare run and an explicit one do not write to different places.
 cohort: "Subcutaneous"
 units_csv: "/storage/scratch01/groups/md/microproteins/Microproteins_pipeline/references/units_subc.csv"
-outdir: "/storage/scratch01/groups/md/microproteins/Microproteins_pipeline/Subcutaneous"
+outdir: "/storage/scratch01/groups/md/microproteins/Microproteins_pipeline/Subcutaneous_results"
 
 genome_fa: "/storage/scratch01/groups/md/microproteins/Microproteins_pipeline/GRCh38.primary_assembly.genome.fa"
 genome_gtf: "/storage/scratch01/groups/md/microproteins/Microproteins_pipeline/gencode.v38.primary_assembly.annotation.gtf"

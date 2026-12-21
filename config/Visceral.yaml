@@ -1,5 +1,5 @@
 # Per-tissue overrides. Values not set here come from config.yaml.
-#   snakemake --configfile config/Visceral.yaml ...
+#   sbatch run_snakemake.sbatch config/Visceral.yaml
 cohort: "Visceral"
 units_csv: "/storage/scratch01/groups/md/microproteins/Microproteins_pipeline/references/units_visceral.csv"
 outdir: "/storage/scratch01/groups/md/microproteins/Microproteins_pipeline/Visceral_results"
@@ -18,6 +18,13 @@ use_prebuilt_star_index: true
 # on CPU that single job is long. config.yaml's default partition (main, 1 day)
 # is close enough to the limit to risk being killed after the rest of the run
 # has finished, so give it the long partition and room to use it.
+#
+# The environment failed to build on first attempt (pyranges' ncls and
+# sorted_nearest are source-only wheels and the OHPC gcc has no usable
+# headers; then a GLIBCXX_3.4.29 mismatch). Both are fixed in af2cfd9.
+# Job 10238041 was launched with this off and will finish without the layer;
+# re-running this config afterwards adds TIS Transformer and rebuilds only
+# the candidate table and counts -- not fastp, STAR, StringTie or assembly.
 run_tis_transformer: true
 tis_transformer_partition: "long"
 runtime_tis_transformer_min: 4320
