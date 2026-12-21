@@ -158,8 +158,8 @@ evidence available without running Ribo-seq, and it is what tier 1 is built
 from. Coordinates are GRCh38, so it works with any GENCODE release.
 
 **Already downloaded** to `../references/`, with provenance in
-`references/README.txt`, and `config.yaml` already points at it. To fetch it
-elsewhere:
+`references/README.txt`, and `config/general_config.yaml` already points at
+it. To fetch it elsewhere:
 
 ```bash
 wget https://ftp.ebi.ac.uk/pub/databases/gencode/riboseq_orfs/phase2/Ribo-seq_ORFs.comprehensive.bed
@@ -189,18 +189,47 @@ which case no candidate can reach tier 1.
 
 ### Configure
 
-Edit `config.yaml`, or keep one file per tissue and pass it on the command
-line. Set at minimum: `cohort`, `units_csv`, `outdir`, `genome_fa`,
-`genome_gtf`, `swissprot_fa`, `strandedness`.
+Configuration is split in two, and the split is by lifetime rather than by
+topic: things that are true of the pipeline, and things that are true of one
+cohort.
+
+`config/general_config.yaml` holds everything shared by every cohort -- the
+reference files, the library model, the read length and STAR index, the ORF
+length window, the evidence layers and the cluster resources. The Snakefile
+loads it itself, so it is never named on the command line. Edit it when the
+pipeline changes, not when the tissue does.
+
+`config/<Cohort>.yaml` says what a cohort is: `cohort`, `units_csv`, `outdir`
+and `sample_metadata_csv`. It is layered on top, so it can override anything
+in the general config, but in practice it rarely needs to. One exists per
+tissue -- `Liver.yaml`, `Subcutaneous.yaml`, `Visceral.yaml` -- and a run
+without one stops immediately with a message saying so, rather than falling
+back on a default cohort and quietly writing to the wrong place.
+
+**Every input except the FASTQs lives in `../references/`:** the genome and
+annotation, the SwissProt proteome, the Ribo-seq ORF catalogue, the STAR
+index, the units files and the sample metadata. That directory sits outside
+the repository and is git-ignored, which is what keeps patient data out of
+version control. `units.template.csv` and `SampleMetadata.template.csv` show
+the expected shapes of the two tabular inputs.
 
 The units CSV lists the FASTQ pairs, one per row; sample names become the
-count matrix columns. `units.template.csv` shows the expected shape. Keep the
-real one beside the cohort's data rather than in the repository, the way
-`config/Liver_pilot.yaml` points at `Liver_RibSeq/units_liver_pilot.csv`.
+count matrix columns, and they must match the `sample_id` column of the
+metadata file for the phenotype join to work.
 
-**Patient data:** keep `sample_metadata_csv` pointed outside the repository.
-`SampleMetadata.template.csv` shows the expected shape; the real file is
-git-ignored.
+**On the STAR index.** `use_prebuilt_star_index: true` means *use the index
+already at `star_index_dir`* -- the workflow checks that it was built from
+the configured genome and annotation, and then skips straight to alignment.
+It does not build one on first use; a missing or mismatched index is an
+error. Set it to `false` to put `star_genome_index` into the DAG and build
+one, which takes about 30 minutes and 28 GB. The index in `../references/`
+was built with `--sjdbOverhang 99` for this cohort's 2x101 reads, and
+`build.log` beside it records how.
+
+**Reference paths are rerun triggers.** Changing the string of `genome_fa`
+or `genome_gtf` -- even to another path naming the same file -- marks
+`validate_prebuilt_star_index` stale and re-runs every alignment below it.
+Change them only when nothing is mid-run.
 
 ---
 

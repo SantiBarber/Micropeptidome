@@ -5,6 +5,19 @@
 # Path resolution
 # --------------------------------------------------------------------------
 
+# config/general_config.yaml carries everything shared between cohorts, but
+# deliberately not what a cohort is. Those three keys come from the cohort
+# config, so a run started without one fails here with something readable
+# rather than a KeyError from the middle of a rule.
+_missing = [k for k in ("cohort", "units_csv", "outdir") if not config.get(k)]
+if _missing:
+    raise ValueError(
+        "Missing cohort settings: " + ", ".join(_missing) + ".\n"
+        "config/general_config.yaml holds only the settings shared by every "
+        "cohort. Pass a cohort config as well, for example:\n"
+        "    sbatch run_snakemake.sbatch config/Visceral.yaml"
+    )
+
 OUTDIR = str(Path(config["outdir"]).resolve())
 
 
@@ -31,7 +44,7 @@ COHORT = sanitize_label(config.get("cohort", config.get("cohort_prefix", "cohort
 
 for key in ("genome_fa", "genome_gtf", "units_csv"):
     if key not in config:
-        raise ValueError(f"config.yaml must define '{key}'.")
+        raise ValueError(f"config/general_config.yaml must define '{key}'.")
     config[key] = _repo_path(config[key])
 
 for key in ("swissprot_fa", "riboseq_orf_bed", "phylocsf_bw", "sample_metadata_csv"):
@@ -95,7 +108,7 @@ RIBOSEQ_BED = config.get("riboseq_orf_bed") or ""
 SWISSPROT_FA = config.get("swissprot_fa") or ""
 if not SWISSPROT_FA:
     raise ValueError(
-        "config.yaml must define 'swissprot_fa' (reviewed human proteome FASTA); "
+        "config/general_config.yaml must define 'swissprot_fa' (reviewed human proteome FASTA); "
         "it is required to remove fragments of known proteins."
     )
 

@@ -105,7 +105,7 @@ def main() -> None:
     if result.returncode != 0:
         raise SystemExit(
             f"tis_transformer exited with status {result.returncode}. "
-            "Set run_tis_transformer: false in config.yaml to skip this layer."
+            "Set run_tis_transformer: false in config/general_config.yaml to skip this layer."
         )
 
     csv_files = sorted(

@@ -1,17 +1,28 @@
-# Micropeptidome v2 configuration.
+# Micropeptidome v2 -- general configuration.
 #
-# Run one tissue per config file:
-#   snakemake --configfile config/Liver.yaml ...
-# Everything below can be overridden per tissue.
+# Everything here is shared by every cohort: references, the library model,
+# the ORF window, the evidence layers, and the cluster resources. It is loaded
+# automatically by the Snakefile, so it is never passed on the command line.
+#
+# What a cohort is -- its name, its units file, its output directory and its
+# sample metadata -- lives in config/<Cohort>.yaml, which is layered on top:
+#
+#   sbatch run_snakemake.sbatch config/Visceral.yaml
+#
+# A cohort config may override anything below; in practice it only needs to
+# when a tissue genuinely differs.
 
-# ---------------------------------------------------------------- inputs ---
-# These three are a fallback only. Always pass a cohort config, which
-# overrides all of them; they are kept in step with config/Subcutaneous.yaml
-# so that a bare run and an explicit one do not write to different places.
-cohort: "Subcutaneous"
-units_csv: "/storage/scratch01/groups/md/microproteins/Microproteins_pipeline/references/units_subc.csv"
-outdir: "/storage/scratch01/groups/md/microproteins/Microproteins_pipeline/Subcutaneous_results"
-
+# ------------------------------------------------------------- references ---
+# Every input except the FASTQs lives in ../references/.
+#
+# NOTE ON THESE THREE PATHS. The files themselves are in ../references/; the
+# paths below name the old top-level locations, which are now symlinks into
+# it, and they resolve to the same files. Do not repoint them to
+# ../references/ while a run is in flight. The path string is one of
+# Snakemake's rerun triggers, so changing it marks validate_prebuilt_star_index
+# stale and re-runs every alignment downstream of it -- measured on the live
+# Visceral run as 113 pending jobs becoming 297. Flip both to ../references/
+# when no cohort is mid-run, and delete the symlinks then.
 genome_fa: "/storage/scratch01/groups/md/microproteins/Microproteins_pipeline/GRCh38.primary_assembly.genome.fa"
 genome_gtf: "/storage/scratch01/groups/md/microproteins/Microproteins_pipeline/gencode.v38.primary_assembly.annotation.gtf"
 
@@ -28,8 +39,11 @@ swissprot_fa: "/storage/scratch01/groups/md/microproteins/Microproteins_pipeline
 # candidate can reach tier 1.
 riboseq_orf_bed: "/storage/scratch01/groups/md/microproteins/Microproteins_pipeline/references/Ribo-seq_ORFs.phase2.comprehensive.bed"
 
-# Optional per-sample clinical/phenotype table, joined into the DESeq2 inputs.
-# Keep real patient data out of the repository: point this at a path outside it.
+# Per-sample clinical/phenotype table, joined into the DESeq2 inputs. Set per
+# cohort in config/<Cohort>.yaml; the default here is empty so that a cohort
+# which has no metadata simply produces coldata without phenotype columns.
+# Keep real patient data out of the repository: ../references/ is outside it
+# and git-ignored.
 sample_metadata_csv: ""
 metadata_sample_column: "sample_id"
 

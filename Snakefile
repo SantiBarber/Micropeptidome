@@ -32,7 +32,7 @@ import csv
 import re
 from pathlib import Path
 
-configfile: "config.yaml"
+configfile: "config/general_config.yaml"
 
 
 include: "rules/common.smk"

@@ -14,8 +14,21 @@ mkdir -p logs
 source "$HOME/miniconda3/etc/profile.d/conda.sh"
 conda activate snakemake
 
-CONFIG="${1:-config.yaml}"
-echo "Using config: $CONFIG"
+# A cohort config is required. config/general_config.yaml holds everything
+# shared between cohorts and is loaded by the Snakefile itself, so it is not
+# passed here.
+CONFIG="${1:-}"
+if [[ -z "$CONFIG" ]]; then
+  echo "usage: sbatch run_snakemake.sbatch config/<Cohort>.yaml" >&2
+  echo "available:" >&2
+  ls config/*.yaml | grep -v general_config >&2
+  exit 2
+fi
+if [[ ! -f "$CONFIG" ]]; then
+  echo "No such config: $CONFIG" >&2
+  exit 2
+fi
+echo "Using cohort config: $CONFIG"
 
 # Snakemake 7.x uses --slurm; 8.x needs --executor slurm plus the
 # snakemake-executor-plugin-slurm package.

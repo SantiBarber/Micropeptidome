@@ -139,7 +139,7 @@ def main() -> None:
     if not keep:
         raise SystemExit(
             f"No transcript reached {args.min_tpm} TPM in {args.min_samples} samples. "
-            "Lower min_tx_tpm/min_tx_samples in config.yaml, or check strandedness."
+            "Lower min_tx_tpm/min_tx_samples in config/general_config.yaml, or check strandedness."
         )
 
     # Write the filtered GTF.
