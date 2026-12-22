@@ -29,7 +29,11 @@ from orfutils import read_fasta, write_fasta
 
 csv.field_size_limit(min(sys.maxsize, 2**31 - 1))
 
-SCORE_HINTS = ("tis_transformer_score", "tis_score", "score")
+# transcript_transformer 1.1.1 names the score column "output". The more
+# explicit names are tried first so a future release that renames it to
+# something self-describing still wins, and "output" stays as the fallback
+# rather than the expectation.
+SCORE_HINTS = ("tis_transformer_score", "tis_score", "score", "output")
 POSITION_HINTS = ("TIS_pos", "tis_pos", "start")
 TRANSCRIPT_HINTS = ("transcript_id", "seqname", "ORF_id", "orf_id")
 
@@ -76,17 +80,78 @@ def main() -> None:
             starts[mp_id] = (tx_id, tx_start)
             by_transcript[tx_id].append((mp_id, tx_start))
 
-    subset_fa = os.path.join(args.workdir, "host_transcripts.fa")
-    written = 0
-    with open(subset_fa, "w") as out:
-        for seq_id, _desc, sequence in read_fasta(args.transcriptome_fa):
-            if seq_id in by_transcript:
-                write_fasta(out, seq_id, sequence.upper())
-                written += 1
-    print(f"[tis_transformer] host transcripts to score: {written}")
-    if written == 0:
-        raise SystemExit("No host transcript sequences were found.")
+    # Both the subset FASTA and the predictions are derived from these two,
+    # so freshness is measured against them rather than against each other:
+    # rewriting the subset on every call would make the predictions look stale
+    # and buy back the hours this is trying to save.
+    sources = (args.orfs, args.transcriptome_fa)
 
+    subset_fa = os.path.join(args.workdir, "host_transcripts.fa")
+    if is_fresh(subset_fa, sources):
+        print(f"[tis_transformer] reusing host transcript subset: {subset_fa}")
+    else:
+        written = 0
+        tmp = subset_fa + ".tmp"
+        with open(tmp, "w") as out:
+            for seq_id, _desc, sequence in read_fasta(args.transcriptome_fa):
+                if seq_id in by_transcript:
+                    write_fasta(out, seq_id, sequence.upper())
+                    written += 1
+        print(f"[tis_transformer] host transcripts to score: {written}")
+        if written == 0:
+            os.unlink(tmp)
+            raise SystemExit("No host transcript sequences were found.")
+        os.replace(tmp, subset_fa)
+
+    # Inference takes hours on CPU; every step after it takes seconds. If a
+    # previous attempt got as far as writing predictions and then failed
+    # downstream -- a renamed column, a parsing bug -- rerunning should not pay
+    # for the model again. Reuse only predictions newer than both inputs, which
+    # is the same staleness test Snakemake applies to the rule itself.
+    existing = find_predictions(args.workdir)
+    if existing is not None and is_fresh(existing, sources):
+        print(
+            f"[tis_transformer] reusing predictions newer than the inputs: {existing}",
+            flush=True,
+        )
+    else:
+        run_inference(args, subset_fa)
+
+    predictions_path = find_predictions(args.workdir)
+    if predictions_path is None:
+        raise SystemExit(f"TIS Transformer produced no CSV output under {args.workdir}")
+    print(f"[tis_transformer] reading predictions from {predictions_path}")
+
+    parse_predictions(args, predictions_path, order, starts, by_transcript)
+
+
+def find_predictions(workdir):
+    """The predictions CSV, ignoring the redundant/novel variants."""
+    csv_files = sorted(
+        p
+        for p in glob.glob(os.path.join(workdir, "**", "*.csv"), recursive=True)
+        if not any(tag in os.path.basename(p) for tag in ("redundant", "novel"))
+    )
+    return csv_files[0] if csv_files else None
+
+
+def is_fresh(path, inputs) -> bool:
+    try:
+        produced = os.path.getmtime(path)
+    except OSError:
+        return False
+    if os.path.getsize(path) == 0:
+        return False
+    for source in inputs:
+        try:
+            if os.path.getmtime(source) > produced:
+                return False
+        except OSError:
+            return False
+    return True
+
+
+def run_inference(args, subset_fa) -> None:
     cmd = [
         args.executable,
         "--fasta",
@@ -108,18 +173,8 @@ def main() -> None:
             "Set run_tis_transformer: false in config/general_config.yaml to skip this layer."
         )
 
-    csv_files = sorted(
-        p
-        for p in glob.glob(os.path.join(args.workdir, "**", "*.csv"), recursive=True)
-        if not any(
-            tag in os.path.basename(p) for tag in ("redundant", "novel")
-        )
-    )
-    if not csv_files:
-        raise SystemExit(f"TIS Transformer produced no CSV output under {args.workdir}")
-    predictions_path = csv_files[0]
-    print(f"[tis_transformer] reading predictions from {predictions_path}")
 
+def parse_predictions(args, predictions_path, order, starts, by_transcript) -> None:
     with open(predictions_path, newline="") as fh:
         sample = fh.read(8192)
         fh.seek(0)
