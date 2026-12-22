@@ -29,28 +29,47 @@ from orfutils import read_fasta, write_fasta
 
 csv.field_size_limit(min(sys.maxsize, 2**31 - 1))
 
-# transcript_transformer 1.1.1 names the score column "output". The more
-# explicit names are tried first so a future release that renames it to
-# something self-describing still wins, and "output" stays as the fallback
-# rather than the expectation.
-SCORE_HINTS = ("tis_transformer_score", "tis_score", "score", "output")
-POSITION_HINTS = ("TIS_pos", "tis_pos", "start")
-TRANSCRIPT_HINTS = ("transcript_id", "seqname", "ORF_id", "orf_id")
+# The columns transcript_transformer writes, named outright rather than
+# guessed at. envs/tis_transformer.yaml pins the version, so these are a
+# fixed contract with a known release; if that pin moves and the names change,
+# this fails immediately and says which column is missing.
+#
+# Guessing was worse than useless here. An earlier version tried a list of
+# plausible names and fell back to substring matching, which could not find
+# "output" (the score column) and threw away 8h20m of inference on the error.
+# Worse, a substring rule can match the WRONG column and be believed: a future
+# "output_path" or "score_type" would sail through and produce silent nonsense.
+# A wrong number is more expensive than a loud failure.
+TRANSCRIPT_COLUMN = "transcript_id"
+POSITION_COLUMN = "TIS_pos"          # 1-based along the transcript
+SCORE_COLUMN = "output"              # P(TIS) at that position
+
+# transcript_transformer drops any transcript longer than this without
+# comment: it returns fewer rows than it was given and logs nothing. Long
+# StringTie models are mostly readthrough and intron-retention artefacts, but
+# they carry many ORFs, so the silent loss is much larger than the transcript
+# count suggests. Recorded per candidate so it can never pass as a low score.
+MAX_MODEL_TRANSCRIPT_NT = 30000
+
+STATUS_SCORED = "scored"
+STATUS_TOO_LONG = "not_scored_host_transcript_over_30kb"
+STATUS_NO_SITE = "not_scored_no_predicted_site_at_start"  # model ran, no site above its threshold
+STATUS_ABSENT = "not_scored_transcript_absent_from_model_output"
 
 
-def pick_column(columns, hints, label):
-    lowered = {c.lower(): c for c in columns}
-    for hint in hints:
-        if hint.lower() in lowered:
-            return lowered[hint.lower()]
-    for hint in hints:
-        for column in columns:
-            if hint.lower() in column.lower():
-                return column
-    raise SystemExit(
-        f"Could not find a {label} column in the TIS Transformer output. "
-        f"Columns present: {list(columns)}"
-    )
+def require_columns(columns) -> None:
+    missing = [
+        c
+        for c in (TRANSCRIPT_COLUMN, POSITION_COLUMN, SCORE_COLUMN)
+        if c not in columns
+    ]
+    if missing:
+        raise SystemExit(
+            "TIS Transformer output is missing expected column(s): "
+            f"{', '.join(missing)}. Columns present: {list(columns)}. "
+            "This usually means transcript_transformer changed its output "
+            "format; check the version pinned in envs/tis_transformer.yaml."
+        )
 
 
 def main() -> None:
@@ -108,6 +127,11 @@ def main() -> None:
     # downstream -- a renamed column, a parsing bug -- rerunning should not pay
     # for the model again. Reuse only predictions newer than both inputs, which
     # is the same staleness test Snakemake applies to the rule itself.
+    # Needed on both paths -- fresh or reused -- to tell a transcript the model
+    # declined to score from one it scored and dismissed. Streamed, so the
+    # sequences are never all held in memory at once.
+    tx_lengths = fasta_lengths(subset_fa)
+
     existing = find_predictions(args.workdir)
     if existing is not None and is_fresh(existing, sources):
         print(
@@ -122,7 +146,26 @@ def main() -> None:
         raise SystemExit(f"TIS Transformer produced no CSV output under {args.workdir}")
     print(f"[tis_transformer] reading predictions from {predictions_path}")
 
-    parse_predictions(args, predictions_path, order, starts, by_transcript)
+    parse_predictions(args, predictions_path, order, starts, by_transcript, tx_lengths)
+
+
+def fasta_lengths(path) -> dict:
+    """{sequence id: length}, without holding the sequences."""
+    lengths: dict[str, int] = {}
+    name = None
+    total = 0
+    with open(path) as fh:
+        for line in fh:
+            if line.startswith(">"):
+                if name is not None:
+                    lengths[name] = total
+                name = line[1:].split()[0]
+                total = 0
+            else:
+                total += len(line.strip())
+    if name is not None:
+        lengths[name] = total
+    return lengths
 
 
 def find_predictions(workdir):
@@ -174,7 +217,7 @@ def run_inference(args, subset_fa) -> None:
         )
 
 
-def parse_predictions(args, predictions_path, order, starts, by_transcript) -> None:
+def parse_predictions(args, predictions_path, order, starts, by_transcript, tx_lengths) -> None:
     with open(predictions_path, newline="") as fh:
         sample = fh.read(8192)
         fh.seek(0)
@@ -184,12 +227,11 @@ def parse_predictions(args, predictions_path, order, starts, by_transcript) -> N
             dialect = csv.excel
         reader = csv.DictReader(fh, dialect=dialect)
         columns = reader.fieldnames or []
-        score_col = pick_column(columns, SCORE_HINTS, "score")
-        pos_col = pick_column(columns, POSITION_HINTS, "TIS position")
-        tx_col = pick_column(columns, TRANSCRIPT_HINTS, "transcript")
-        print(
-            f"[tis_transformer] using columns: transcript={tx_col}, "
-            f"position={pos_col}, score={score_col}"
+        require_columns(columns)
+        tx_col, pos_col, score_col = (
+            TRANSCRIPT_COLUMN,
+            POSITION_COLUMN,
+            SCORE_COLUMN,
         )
 
         at_position: dict[tuple[str, int], float] = {}
@@ -212,22 +254,48 @@ def parse_predictions(args, predictions_path, order, starts, by_transcript) -> N
             if score > best_on_tx.get(tx_id, -1.0):
                 best_on_tx[tx_id] = score
 
-    scored = 0
+    # Why a candidate has no score matters, and the tier logic cannot tell
+    # "the model scored this near zero" from "the model never saw it" once
+    # both are an empty cell. tis_status keeps them apart.
+    # best_on_tx only holds transcripts with at least one site above the
+    # model's own reporting threshold, so it cannot stand for "the model saw
+    # this transcript". Length can: everything at or under the cap was
+    # submitted and scored, whether or not any site cleared the threshold.
+    counts: dict[str, int] = {}
     with open(args.out, "w") as out:
-        out.write("microprotein_id\ttis_score\ttis_best_on_transcript\n")
+        out.write("microprotein_id\ttis_score\ttis_best_on_transcript\ttis_status\n")
         for mp_id in order:
             tx_id, tx_start = starts[mp_id]
             score = at_position.get((tx_id, tx_start))
             best = best_on_tx.get(tx_id)
             if score is not None:
-                scored += 1
+                status = STATUS_SCORED
+            elif tx_lengths.get(tx_id, 0) > MAX_MODEL_TRANSCRIPT_NT:
+                status = STATUS_TOO_LONG
+            elif tx_id in tx_lengths:
+                status = STATUS_NO_SITE
+            else:
+                status = STATUS_ABSENT
+            counts[status] = counts.get(status, 0) + 1
             out.write(
                 f"{mp_id}\t"
                 f"{'' if score is None else f'{score:.6f}'}\t"
-                f"{'' if best is None else f'{best:.6f}'}\n"
+                f"{'' if best is None else f'{best:.6f}'}\t"
+                f"{status}\n"
             )
 
+    scored = counts.get(STATUS_SCORED, 0)
     print(f"[tis_transformer] candidates with a score at their start: {scored}/{len(order)}")
+    for status in (STATUS_TOO_LONG, STATUS_ABSENT, STATUS_NO_SITE):
+        if counts.get(status):
+            print(f"[tis_transformer]   {status}: {counts[status]}")
+    over = sum(1 for t, L in tx_lengths.items() if L > MAX_MODEL_TRANSCRIPT_NT)
+    if over:
+        print(
+            f"[tis_transformer] {over} host transcripts exceed "
+            f"{MAX_MODEL_TRANSCRIPT_NT} nt and are dropped by the model without "
+            "warning; their candidates are marked, not scored zero."
+        )
     if scored == 0:
         print(
             "[tis_transformer] WARNING: no start positions matched. Check that "

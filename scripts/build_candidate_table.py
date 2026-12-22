@@ -93,6 +93,10 @@ def main() -> None:
         df["riboseq_orf_ids"] = ""
     if "tis_score" not in df.columns:
         df["tis_score"] = pd.NA
+    if "tis_status" not in df.columns:
+        df["tis_status"] = "not_run" if not args.tis else "unknown"
+    else:
+        df["tis_status"] = df["tis_status"].fillna("unknown")
     if "phylocsf_score" not in df.columns:
         df["phylocsf_score"] = pd.NA
 
@@ -156,6 +160,19 @@ def main() -> None:
     df["pass_filter"] = reason.eq("").astype(int)
 
     # Tiers.
+    #
+    # Tier 2 requires all three: PSAURON, a TIS Transformer score, and
+    # supportive initiation context. A candidate the model never scored
+    # therefore cannot reach tier 2, and that is deliberate rather than an
+    # oversight. The large group this affects sits on host transcripts over
+    # 30 kb, which transcript_transformer drops without comment; those are
+    # mostly readthrough and intron-retention models rather than anything
+    # physiological, so promoting them on two legs out of three would be
+    # claiming evidence that was never gathered.
+    #
+    # What changed is honesty, not the threshold: tis_status records why each
+    # candidate lacks a score, so "scored near zero" and "never scored" can be
+    # told apart in the table instead of both reading as an empty cell.
     supportive_context = kozak_class.isin(["strong", "adequate"]) | (phylocsf > 0)
     model_support = (psauron >= args.min_psauron).fillna(False)
     if args.tis:
@@ -185,6 +202,7 @@ def main() -> None:
         "riboseq_match",
         "psauron_score",
         "tis_score",
+        "tis_status",
         "kozak_class",
         "phylocsf_score",
         "sp_pident",

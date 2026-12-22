@@ -21,4 +21,6 @@ dependencies:
       # tis_transformer_accelerator: gpu in config.yaml.
       - --extra-index-url https://download.pytorch.org/whl/cpu
       - torch==2.11.0
-      - transcript_transformer
+      # Pinned: scripts/run_tis_transformer.py names this release's output
+      # columns outright (transcript_id, TIS_pos, output) instead of guessing.
+      - transcript_transformer==1.1.1
