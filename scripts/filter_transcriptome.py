@@ -88,7 +88,14 @@ def main() -> None:
             "strand": strand,
             "gene_id": attributes.get("gene_id", ""),
             "ref_gene_id": attributes.get("ref_gene_id", ""),
-            "ref_gene_name": attributes.get("ref_gene_name", ""),
+            # StringTie 3.0.3 --merge writes gene_name, not ref_gene_name:
+            # ref_gene_name appears zero times in the merged GTF, so asking for
+            # it alone silently produced an empty column for every transcript.
+            # orfutils.parse_transcripts already falls back this way, which is
+            # why host_gene_names was populated while host_ref_gene_name was not.
+            "ref_gene_name": attributes.get(
+                "ref_gene_name", attributes.get("gene_name", "")
+            ),
             "class_code": attributes.get("class_code", ""),
         }
 
